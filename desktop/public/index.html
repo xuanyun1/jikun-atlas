@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light">
+<title>荒野图志 · 存档地图工作台</title><link rel="stylesheet" href="/styles.css">
+<script src="/entity-catalog.js" defer></script><script src="/entity-groups.js" defer></script><script src="/map-render-index.js" defer></script><script src="/map-renderer.js" defer></script><script src="/map-export.js" defer></script><script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <button class="icon-button mobile-nav" id="library-toggle" aria-label="打开存档列表">☰</button>
+  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.5.0</small></span></a>
+  <div class="header-note"><span class="status-dot" aria-hidden="true"></span>数据仅保存在本机</div>
+  <div class="header-actions"><select id="scan-device" aria-label="选择扫描设备"><option value="">自动识别当前设备</option></select><button class="button scan-button" id="scan-world"><span class="scan-symbol">⌕</span><span id="scan-button-label">扫描并显示</span></button></div>
+</header>
+<main class="workspace">
+  <aside class="library-panel" id="library-panel" aria-label="本地存档">
+    <div class="panel-heading"><div><span class="eyebrow">本地存档</span><h1>存档地图 <span class="counter" id="archive-count">0</span></h1></div><button class="icon-button mobile-close" id="library-close" aria-label="关闭存档列表">×</button></div>
+    <label class="search-field"><span aria-hidden="true">⌕</span><input id="archive-search" type="search" placeholder="搜索存档名称" aria-label="搜索存档名称"><kbd>/</kbd></label>
+    <div class="library-hint">每份存档集中保存主世界与地下地图</div>
+    <div id="archive-list" class="archive-list" aria-live="polite"><div class="list-empty">正在读取本地存档…</div></div>
+    <footer class="library-footer"><span class="status-dot"></span>只管理本工具副本，不修改游戏存档<button class="text-button" id="refresh-archives" title="仅刷新本地存档列表">刷新列表</button></footer>
+  </aside>
+  <section class="map-workspace" aria-label="地图查看器">
+<div class="map-toolbar"><div class="map-heading"><span class="eyebrow">当前存档</span><h2 id="map-title">选择一份存档，开始探索</h2><p id="map-subtitle">或主动扫描设备当前已进入的地图</p></div><div class="map-toolbar-actions"><button class="button subtle" id="export-png" title="导出完整当前图层、所选标记及图例，并在 PNG 内嵌可由手机版/网页版导入的存档 JSON" disabled>导出 PNG</button><button class="button subtle mobile-filter" id="inspector-toggle" aria-expanded="false">筛选物件</button></div></div>
+    <div class="layer-toolbar"><div class="world-tabs" id="world-tabs" role="tablist" aria-label="地图图层"><button class="world-tab" data-layer="surface" disabled>主世界 <span>未采集</span></button><button class="world-tab" data-layer="underground" disabled>地下 <span>未采集</span></button></div><span class="source-tag" id="source-badge" hidden>已保存快照</span></div>
+    <div class="scan-status" id="scan-status" role="status" hidden><span class="spinner" id="scan-spinner"></span><div><strong id="scan-status-title">正在扫描当前世界</strong><p id="scan-status-detail">正在识别设备并只读采集，请让游戏停留在目标地图。</p></div><span id="scan-time"></span></div>
+    <div class="map-stage" id="map-stage">
+      <canvas id="map-canvas" tabindex="0" aria-label="地图，可拖动平移、滚轮缩放、点击查看物件与坐标"></canvas>
+      <div class="map-empty" id="map-empty"><div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div><h3 id="empty-title">还没有打开地图</h3><p id="empty-description">在游戏内进入目标地图后点「扫描并显示」，<br>或从左侧选择一份已保存的存档。</p><button class="button" id="empty-scan">扫描并显示</button><small>扫描由你主动触发 · 数据仅保存在本机</small></div>
+      <div class="map-loading" id="map-loading" hidden><span class="spinner"></span><span>正在打开已保存地图…</span></div>
+      <div class="map-error" id="map-error" hidden role="alert"><strong>地图暂时无法读取</strong><p id="map-error-text"></p><button class="button" id="retry-map">重试</button></div>
+      <div class="map-caption" id="map-caption" hidden><span class="status-dot"></span><span id="map-caption-text"></span></div>
+      <div class="north-arrow" id="north-arrow" hidden><span>北</span><span>△</span></div>
+      <div class="map-controls" id="map-controls" hidden><button id="zoom-in" aria-label="放大地图" title="放大 (+)">+</button><button id="zoom-out" aria-label="缩小地图" title="缩小 (−)">−</button><span></span><button id="fit-map" aria-label="显示完整地图" title="显示全图 (F)">⛶</button></div>
+      <div class="hover-tooltip" id="hover-tooltip" hidden></div>
+    </div>
+    <footer class="map-statusbar"><div><span id="coordinate-readout">X —　Z —</span><button class="icon-button" id="copy-coordinate" title="复制所选坐标" aria-label="复制所选坐标" disabled>⧉</button></div><span class="map-help">滚轮缩放 · 拖动平移 · 点击查看</span><div><span id="map-dimensions">未打开地图</span><span id="zoom-value">—</span></div></footer>
+  </section>
+  <aside class="inspector" id="inspector" aria-label="物件筛选与详情">
+    <div class="inspector-heading"><div><span class="eyebrow">物件筛选</span><h2>显示哪些物件 <span class="counter" id="visible-entity-count">0</span></h2></div><button class="icon-button mobile-close" id="inspector-close" aria-label="收起物件筛选">×</button></div>
+    <div class="inspector-content">
+      <section class="filter-section"><p class="filter-intro">默认只显示首领、可疑的大理石及其基座；其他类型按需勾选。</p><label class="search-field"><span aria-hidden="true">⌕</span><input id="entity-search" type="search" placeholder="搜索物件或类型" aria-label="搜索物件或类型"></label><div class="category-chips" id="category-chips"></div><div class="filter-actions"><button id="default-types">恢复默认</button><span></span><button id="select-all-types">全选</button><button id="clear-all-types">清空</button></div><div id="entity-filters" class="entity-filters"><p class="section-empty">打开地图后可选择物件类型</p></div></section>
+      <section class="results-section"><div class="section-heading"><h3>已选物件</h3><span id="result-count">0 个</span></div><p class="result-help">点击一项即可定位到地图</p><div id="entity-results" class="entity-results"><p class="section-empty">大理石与对应基座会优先显示在这里</p></div></section>
+      <section class="point-section" id="point-section" hidden><div class="section-heading"><h3>所选位置</h3><button class="icon-button" id="point-close" aria-label="关闭所选位置">×</button></div><div class="point-card"><span id="point-kind">物件</span><strong id="point-label">—</strong><p id="point-source"></p><div id="point-coordinates"></div><button class="button subtle" id="copy-point">复制坐标</button></div></section>
+      <details class="display-options"><summary>地图显示与说明</summary><div class="display-toggles"><label><input id="layer-textures" type="checkbox" checked>原生地形纹理</label><label><input id="layer-labels" type="checkbox" checked>物件名称</label><label><input id="layer-regions" type="checkbox" checked>地形名称</label><label><input id="layer-routes" type="checkbox" checked>道路</label><label><input id="layer-grid" type="checkbox">坐标网格</label></div><p class="art-status" id="art-status">本地原生地图素材</p><div id="terrain-legend" class="terrain-legend"></div><dl id="map-information"></dl><p class="confidence-note">远处物件可能来自缓存或刷新点，不能据此确认当前仍存活。地图显示朝向仍待游戏内对照。</p></details>
+    </div>
+  </aside>
+</main>
+<div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+<dialog id="archive-dialog"><form id="archive-form"><div class="dialog-heading"><h2 id="dialog-title">重命名存档</h2><button class="icon-button" type="button" id="dialog-close" aria-label="关闭对话框">×</button></div><p id="dialog-description"></p><label id="rename-label">显示名称<input id="archive-name-input" maxlength="64" autocomplete="off" required></label><p class="dialog-error" id="dialog-error" hidden></p><div class="dialog-actions"><button class="button subtle" type="button" id="dialog-cancel">取消</button><button class="button" id="dialog-confirm" type="submit">保存名称</button></div></form></dialog>
+<div class="toast" id="toast" role="status" hidden></div><div class="sr-only" id="live-status" role="status" aria-live="polite"></div>
+</body></html>

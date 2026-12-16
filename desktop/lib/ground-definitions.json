@@ -1,0 +1,538 @@
+[
+  {
+    "name": "TEST_TILE",
+    "value": 2097152
+  },
+  {
+    "name": "IMPASSABLE",
+    "value": 1
+  },
+  {
+    "name": "ROAD",
+    "value": 2
+  },
+  {
+    "name": "ROCKY",
+    "value": 3
+  },
+  {
+    "name": "DIRT",
+    "value": 4
+  },
+  {
+    "name": "SAVANNA",
+    "value": 5
+  },
+  {
+    "name": "GRASS",
+    "value": 6
+  },
+  {
+    "name": "FOREST",
+    "value": 7
+  },
+  {
+    "name": "MARSH",
+    "value": 8
+  },
+  {
+    "name": "WEB",
+    "value": 9
+  },
+  {
+    "name": "WOODFLOOR",
+    "value": 10
+  },
+  {
+    "name": "CARPET",
+    "value": 11
+  },
+  {
+    "name": "CHECKER",
+    "value": 12
+  },
+  {
+    "name": "CAVE",
+    "value": 13
+  },
+  {
+    "name": "FUNGUS",
+    "value": 14
+  },
+  {
+    "name": "SINKHOLE",
+    "value": 15
+  },
+  {
+    "name": "UNDERROCK",
+    "value": 16
+  },
+  {
+    "name": "MUD",
+    "value": 17
+  },
+  {
+    "name": "BRICK",
+    "value": 18
+  },
+  {
+    "name": "BRICK_GLOW",
+    "value": 19
+  },
+  {
+    "name": "TILES",
+    "value": 20
+  },
+  {
+    "name": "TILES_GLOW",
+    "value": 21
+  },
+  {
+    "name": "TRIM",
+    "value": 22
+  },
+  {
+    "name": "TRIM_GLOW",
+    "value": 23
+  },
+  {
+    "name": "FUNGUSRED",
+    "value": 24
+  },
+  {
+    "name": "FUNGUSGREEN",
+    "value": 25
+  },
+  {
+    "name": "DECIDUOUS",
+    "value": 30
+  },
+  {
+    "name": "DESERT_DIRT",
+    "value": 31
+  },
+  {
+    "name": "SCALE",
+    "value": 32
+  },
+  {
+    "name": "LAVAARENA_FLOOR",
+    "value": 33
+  },
+  {
+    "name": "LAVAARENA_TRIM",
+    "value": 34
+  },
+  {
+    "name": "QUAGMIRE_PEATFOREST",
+    "value": 35
+  },
+  {
+    "name": "QUAGMIRE_PARKFIELD",
+    "value": 36
+  },
+  {
+    "name": "QUAGMIRE_PARKSTONE",
+    "value": 37
+  },
+  {
+    "name": "QUAGMIRE_GATEWAY",
+    "value": 38
+  },
+  {
+    "name": "QUAGMIRE_SOIL",
+    "value": 39
+  },
+  {
+    "name": "QUAGMIRE_CITYSTONE",
+    "value": 41
+  },
+  {
+    "name": "PEBBLEBEACH",
+    "value": 42
+  },
+  {
+    "name": "METEOR",
+    "value": 43
+  },
+  {
+    "name": "SHELLBEACH",
+    "value": 44
+  },
+  {
+    "name": "ARCHIVE",
+    "value": 45
+  },
+  {
+    "name": "FUNGUSMOON",
+    "value": 46
+  },
+  {
+    "name": "FARMING_SOIL",
+    "value": 47
+  },
+  {
+    "name": "ROPE_BRIDGE",
+    "value": 48
+  },
+  {
+    "name": "BEACH",
+    "value": 70
+  },
+  {
+    "name": "HOMEREDTREE",
+    "value": 71
+  },
+  {
+    "name": "CATCOOMANVILLAGE",
+    "value": 72
+  },
+  {
+    "name": "HOMEDUCKWEED",
+    "value": 73
+  },
+  {
+    "name": "CATCOOMAN_LAWN",
+    "value": 74
+  },
+  {
+    "name": "CATCOOMAN_SAVANNA",
+    "value": 75
+  },
+  {
+    "name": "SQUARE_RED",
+    "value": 76
+  },
+  {
+    "name": "SQUARE_YELLOW",
+    "value": 77
+  },
+  {
+    "name": "SQUARE_BROWN",
+    "value": 78
+  },
+  {
+    "name": "SQUARE_BROWN_SHOULDER",
+    "value": 81
+  },
+  {
+    "name": "CATCOOMAN_LAWN_SHOULDER",
+    "value": 82
+  },
+  {
+    "name": "ROAD_SHOULDER",
+    "value": 83
+  },
+  {
+    "name": "STONEFLOOR",
+    "value": 84
+  },
+  {
+    "name": "CATCOOMAN_ROAD",
+    "value": 85
+  },
+  {
+    "name": "CATCOOMAN_ROAD_SHOULDER",
+    "value": 86
+  },
+  {
+    "name": "CATCOOMAN_DECIDUOUS",
+    "value": 87
+  },
+  {
+    "name": "CATCOOMAN_MUD",
+    "value": 88
+  },
+  {
+    "name": "CAMP_PATH",
+    "value": 89
+  },
+  {
+    "name": "GROUND_BOSS",
+    "value": 90
+  },
+  {
+    "name": "GROUND_CAMP",
+    "value": 91
+  },
+  {
+    "name": "GROUND_CAMP01",
+    "value": 92
+  },
+  {
+    "name": "GROUND_ICE",
+    "value": 93
+  },
+  {
+    "name": "GROUND_SHOP",
+    "value": 94
+  },
+  {
+    "name": "CHESSBOARD_BLACK",
+    "value": 95
+  },
+  {
+    "name": "CHESSBOARD_WHITE",
+    "value": 96
+  },
+  {
+    "name": "GROUND_ENTRANCE01",
+    "value": 97
+  },
+  {
+    "name": "GROUND_ENTRANCE02",
+    "value": 98
+  },
+  {
+    "name": "WRECK_TURF_01",
+    "value": 99
+  },
+  {
+    "name": "WRECK_TURF_02",
+    "value": 100
+  },
+  {
+    "name": "WRECK_TURF_03",
+    "value": 101
+  },
+  {
+    "name": "WRECK_TURF_04",
+    "value": 102
+  },
+  {
+    "name": "GROUND_GRASS_RL",
+    "value": 103
+  },
+  {
+    "name": "HOMEGREENGRASS",
+    "value": 104
+  },
+  {
+    "name": "HOMERUG01",
+    "value": 105
+  },
+  {
+    "name": "HOMERUG02",
+    "value": 106
+  },
+  {
+    "name": "HOMERUG03",
+    "value": 107
+  },
+  {
+    "name": "HOMERUG04",
+    "value": 108
+  },
+  {
+    "name": "HOMESTONE01",
+    "value": 109
+  },
+  {
+    "name": "HOMESTONE02",
+    "value": 110
+  },
+  {
+    "name": "HOMEWOOD",
+    "value": 111
+  },
+  {
+    "name": "HOMEYELLOWGRASS",
+    "value": 112
+  },
+  {
+    "name": "ICEFIELD",
+    "value": 113
+  },
+  {
+    "name": "CRANE_ROAD",
+    "value": 114
+  },
+  {
+    "name": "CHERRY_TURF",
+    "value": 115
+  },
+  {
+    "name": "RHOMBUSBRICK",
+    "value": 116
+  },
+  {
+    "name": "PALACEBRICK",
+    "value": 117
+  },
+  {
+    "name": "LUXURYBRICK",
+    "value": 118
+  },
+  {
+    "name": "BROWNBRICK",
+    "value": 119
+  },
+  {
+    "name": "MYSTERIOUSBRICK",
+    "value": 120
+  },
+  {
+    "name": "MOSSYSTONE",
+    "value": 121
+  },
+  {
+    "name": "VICTORIA01",
+    "value": 122
+  },
+  {
+    "name": "VICTORIA02",
+    "value": 129
+  },
+  {
+    "name": "VICTORIA03",
+    "value": 130
+  },
+  {
+    "name": "VICTORIA04",
+    "value": 131
+  },
+  {
+    "name": "VICTORIA05",
+    "value": 132
+  },
+  {
+    "name": "GREENFLOWER",
+    "value": 133
+  },
+  {
+    "name": "GREENLEAF",
+    "value": 134
+  },
+  {
+    "name": "PINKFLOWER",
+    "value": 135
+  },
+  {
+    "name": "PURPLEGROUND",
+    "value": 136
+  },
+  {
+    "name": "SKYGROUND",
+    "value": 137
+  },
+  {
+    "name": "MEW_AY",
+    "value": 138
+  },
+  {
+    "name": "PublicGround01",
+    "value": 139
+  },
+  {
+    "name": "PublicGround02",
+    "value": 140
+  },
+  {
+    "name": "PublicGround03",
+    "value": 141
+  },
+  {
+    "name": "PublicGround04",
+    "value": 142
+  },
+  {
+    "name": "PublicGround05",
+    "value": 143
+  },
+  {
+    "name": "PublicGround07",
+    "value": 144
+  },
+  {
+    "name": "NO_PICTURE",
+    "value": 145
+  },
+  {
+    "name": "OCEAN_ICE",
+    "value": 146
+  },
+  {
+    "name": "RIFT_MOON",
+    "value": 147
+  },
+  {
+    "name": "MONKEY_GROUND",
+    "value": 148
+  },
+  {
+    "name": "MONKEY_DOCK",
+    "value": 149
+  },
+  {
+    "name": "HOMEBAMBOO",
+    "value": 165
+  },
+  {
+    "name": "HOMEFLOWER",
+    "value": 166
+  },
+  {
+    "name": "HOMEGARDEN",
+    "value": 167
+  },
+  {
+    "name": "PEBBLE_FLOOR",
+    "value": 168
+  },
+  {
+    "name": "GEAR_FLOOR",
+    "value": 169
+  },
+  {
+    "name": "CIRCUSMAP01",
+    "value": 170
+  },
+  {
+    "name": "WATER_HOT_SPRING",
+    "value": 180
+  },
+  {
+    "name": "OCEAN_COASTAL",
+    "value": 201
+  },
+  {
+    "name": "OCEAN_COASTAL_SHORE",
+    "value": 202
+  },
+  {
+    "name": "OCEAN_SWELL",
+    "value": 203
+  },
+  {
+    "name": "OCEAN_ROUGH",
+    "value": 204
+  },
+  {
+    "name": "OCEAN_BRINEPOOL",
+    "value": 205
+  },
+  {
+    "name": "OCEAN_BRINEPOOL_SHORE",
+    "value": 206
+  },
+  {
+    "name": "OCEAN_HAZARDOUS",
+    "value": 207
+  },
+  {
+    "name": "OCEAN_RED1",
+    "value": 208
+  },
+  {
+    "name": "OCEAN_RED2",
+    "value": 209
+  },
+  {
+    "name": "OCEAN_RED3",
+    "value": 210
+  },
+  {
+    "name": "OCEAN_WATERLOG",
+    "value": 230
+  }
+]

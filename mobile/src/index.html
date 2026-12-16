@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="荒野图志">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; media-src 'self'; worker-src 'self'">
+<title>荒野图志 · 手机版</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/assets/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/mobile.css">
+<script src="/shared/entity-catalog.js" defer></script>
+<script src="/shared/entity-groups.js" defer></script>
+<script src="/shared/map-render-index.js" defer></script>
+<script src="/shared/map-renderer.js" defer></script>
+<script src="/shared/map-export.js" defer></script>
+<script src="/store-logic.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar" id="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>v0.5.0</small></span></div>
+    <div class="top-actions">
+      <span class="net-badge" id="net-badge" hidden>离线</span>
+      <button class="icon-btn" id="native-scan" type="button" hidden>读取</button>
+      <button class="icon-btn" id="system-pip" type="button" hidden>悬浮</button>
+      <button class="icon-btn" id="mini-toggle" type="button" aria-label="打开小窗" aria-pressed="false" hidden>小窗</button>
+      <button class="icon-btn" id="open-library" type="button" aria-label="打开存档列表">存档</button>
+    </div>
+  </header>
+
+  <main class="map-shell" id="map-shell">
+    <div class="map-head" id="map-head" hidden>
+      <div class="map-title" id="map-title"></div>
+      <div class="layer-tabs" id="layer-tabs" role="tablist" aria-label="地图图层"></div>
+    </div>
+    <div class="map-stage" id="map-stage">
+      <canvas id="map-canvas" tabindex="0" aria-label="地图，可单指拖动、双指缩放、点选物件"></canvas>
+      <div class="map-empty" id="map-empty">
+        <div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
+        <h2 id="empty-title">还没有打开地图</h2>
+<p id="empty-description">导入桌面版导出的 JSON 或含存档的 PNG；<br>也可在本机读取当前游戏世界。</p>
+        <div class="empty-actions">
+          <button class="primary-btn" id="empty-import" type="button">导入存档</button>
+          <button class="secondary-btn" id="empty-scan" type="button" hidden>扫描本机游戏</button>
+        </div>
+        <small>数据只保存在本机浏览器 · 可离线查看</small>
+      </div>
+      <div class="map-loading" id="map-loading" hidden><span class="spinner"></span><span>正在打开地图…</span></div>
+      <div class="map-error" id="map-error" role="alert" hidden>
+        <strong>地图暂时无法读取</strong>
+        <p id="map-error-text"></p>
+        <button class="secondary-btn" id="retry-map" type="button">重试</button>
+      </div>
+      <div class="point-chip" id="point-chip" role="button" tabindex="0" hidden>
+        <span>
+          <strong id="point-chip-label">位置</strong>
+          <small id="point-chip-coords">X —　Z —</small>
+        </span>
+        <span class="point-chip-arrow" aria-hidden="true">›</span>
+      </div>
+    </div>
+    <div class="map-bottom" id="map-bottom" hidden>
+      <div class="coord-row">
+        <span id="coord-readout">X —　Z —</span>
+        <button class="text-btn" id="copy-coord" type="button">复制坐标</button>
+      </div>
+      <nav class="dock" aria-label="地图工具">
+        <button class="dock-btn" id="open-filters" type="button">筛选</button>
+        <button class="dock-btn" id="open-display" type="button">图层</button>
+        <span class="dock-gap"></span>
+        <button class="dock-btn square" id="zoom-out" type="button" aria-label="缩小">−</button>
+        <button class="dock-btn" id="fit-map" type="button">适应</button>
+        <button class="dock-btn square" id="zoom-in" type="button" aria-label="放大">+</button>
+      </nav>
+    </div>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop" hidden></div>
+
+<section class="sheet" id="sheet-library" role="dialog" aria-modal="true" aria-labelledby="library-title" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <header class="sheet-head">
+    <h2 id="library-title">本地存档</h2>
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
+  </header>
+  <div class="sheet-body">
+    <div class="library-actions">
+<button class="primary-btn" id="import-button" type="button">导入存档</button>
+      <button class="secondary-btn" id="scan-button" type="button" hidden>扫描本机游戏</button>
+    </div>
+    <p class="hint" id="capture-hint" hidden></p>
+    <button class="secondary-btn" id="native-settings-button" type="button" hidden>采集结构设置</button>
+    <button class="secondary-btn" id="install-button" type="button" hidden>安装到主屏幕</button>
+    <p class="hint" id="install-hint" hidden></p>
+    <div class="notice" id="library-notice" role="status" hidden></div>
+    <label class="search"><span aria-hidden="true">⌕</span><input id="archive-search" type="search" placeholder="搜索存档名称" autocomplete="off"></label>
+    <div class="archive-list" id="archive-list"></div>
+    <p class="storage-line" id="storage-line"></p>
+<p class="hint">桌面版存档菜单 →「导出到手机（JSON）」或「导出 PNG」，再从这里导入。数据仅保存在本机，不会上传。</p>
+  </div>
+</section>
+
+<section class="sheet sheet-tall" id="sheet-filters" role="dialog" aria-modal="true" aria-labelledby="filters-title" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <header class="sheet-head">
+    <h2 id="filters-title">显示物件 <span class="count" id="visible-count">0</span></h2>
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
+  </header>
+  <div class="sheet-body">
+    <label class="search"><span aria-hidden="true">⌕</span><input id="entity-search" type="search" placeholder="搜索物件或类型" autocomplete="off"></label>
+    <p class="hint filter-hint">默认只显示首领、可疑的大理石与基座；其他类型可按需勾选。</p>
+    <div class="chip-row" id="category-chips"></div>
+    <div class="quick-row">
+      <button class="text-btn" id="default-types" type="button">恢复默认</button>
+      <button class="text-btn" id="select-all-types" type="button">全选</button>
+      <button class="text-btn" id="clear-all-types" type="button">清空</button>
+    </div>
+    <div class="segmented" id="source-filter" role="group" aria-label="物件来源"></div>
+    <div class="filter-list" id="entity-filters"></div>
+    <button class="text-btn wide" id="more-types" type="button" hidden>显示更多类型</button>
+    <section class="results">
+      <h3>已选物件 <span id="result-count">0 个</span></h3>
+      <p class="hint">点击一项即可定位到地图</p>
+      <div class="result-list" id="entity-results"></div>
+      <button class="text-btn wide" id="more-results" type="button" hidden>显示更多结果</button>
+    </section>
+  </div>
+</section>
+
+<section class="sheet sheet-tall" id="sheet-display" role="dialog" aria-modal="true" aria-labelledby="display-title" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <header class="sheet-head">
+    <h2 id="display-title">地图显示与导出</h2>
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
+  </header>
+  <div class="sheet-body">
+    <div class="toggle-grid">
+      <label><input id="layer-textures" type="checkbox" checked> 原生地形纹理</label>
+      <label><input id="layer-labels" type="checkbox" checked> 物件名称</label>
+      <label><input id="layer-regions" type="checkbox" checked> 地形名称</label>
+      <label><input id="layer-routes" type="checkbox" checked> 道路</label>
+      <label><input id="layer-grid" type="checkbox"> 坐标网格</label>
+    </div>
+<button class="primary-btn wide" id="export-png" type="button" disabled>导出当前图层 PNG（含存档）</button>
+<p class="hint">导出包含当前勾选、搜索、来源筛选和中文图例的完整当前图层，PNG 内嵌本存档 JSON；导入时选该 PNG 或 JSON 都可以。手机端按每格约 6 像素生成，不受当前缩放影响。</p>
+    <p class="hint">小窗是应用内悬浮窗：可拖动、可调整大小，打开筛选列表时仍能看见地图。浏览器切到游戏后会被系统暂停，网页无法覆盖在游戏上方。</p>
+    <section>
+      <h3>地图信息</h3>
+      <dl class="info-list" id="map-info"></dl>
+      <p class="art-status" id="art-status">本地原生地图素材</p>
+    </section>
+    <section>
+      <h3>地形图例</h3>
+      <div class="terrain-legend" id="terrain-legend"></div>
+    </section>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-point" role="dialog" aria-modal="true" aria-labelledby="point-title" hidden>
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <header class="sheet-head">
+    <h2 id="point-title">所选位置</h2>
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
+  </header>
+  <div class="sheet-body point-body">
+    <span class="eyebrow" id="point-kind">物件</span>
+    <strong class="point-name" id="point-label">—</strong>
+    <p class="hint" id="point-source"></p>
+    <p class="point-coords" id="point-coords">X —　Z —</p>
+    <button class="primary-btn" id="copy-point" type="button">复制坐标</button>
+  </div>
+</section>
+
+<div class="mini" id="mini" hidden>
+  <div class="mini-bar" id="mini-bar">
+    <span class="mini-title" id="mini-title">小窗</span>
+    <button class="mini-btn" id="mini-zoom-out" type="button" aria-label="小窗缩小">−</button>
+    <button class="mini-btn" id="mini-zoom-in" type="button" aria-label="小窗放大">+</button>
+    <button class="mini-btn" id="mini-fit" type="button" aria-label="小窗显示全图">⛶</button>
+    <button class="mini-btn" id="mini-close" type="button" aria-label="关闭小窗">×</button>
+  </div>
+  <canvas id="mini-canvas" aria-label="小窗地图，可拖动和双指缩放"></canvas>
+  <div class="mini-resize" id="mini-resize" aria-hidden="true"></div>
+</div>
+
+<dialog class="modal" id="modal">
+  <form id="modal-form" novalidate>
+    <h2 id="modal-title"></h2>
+    <p id="modal-text" class="hint"></p>
+    <label id="modal-field">名称<input id="modal-input" maxlength="64" autocomplete="off"></label>
+    <p class="modal-error" id="modal-error" role="alert" hidden></p>
+    <div class="modal-actions">
+      <button class="secondary-btn" id="modal-cancel" type="button">取消</button>
+      <button class="primary-btn" id="modal-confirm" type="submit">确定</button>
+    </div>
+  </form>
+</dialog>
+
+<input id="import-file" type="file" accept=".json,.png,application/json,image/png" multiple hidden>
+<div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

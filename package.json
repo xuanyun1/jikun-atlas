@@ -1,0 +1,15 @@
+{
+  "name": "fullmapvision",
+  "version": "0.5.0",
+  "private": true,
+  "description": "荒野图志：饥困荒野本地存档地图查看器（桌面端、Android、PWA）",
+  "scripts": {
+    "start": "node desktop/server.cjs",
+    "build:mobile": "npm --prefix mobile run build",
+    "start:mobile": "npm --prefix mobile start",
+    "build:android": "node mobile/android/tools/build-apk.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+desktop/node_modules/
+desktop/.runtime/
+desktop/data/
+mobile/node_modules/
+mobile/dist/
+mobile/.runtime/
+mobile/android/build/
+mobile/android/*.idsig
