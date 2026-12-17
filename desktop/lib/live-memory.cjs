@@ -7,6 +7,10 @@ const runFile=promisify(execFile);
 const PACKAGE='com.tencent.dontstarve';
 const PAGE=4096n;
 const MAX_READ=16*1024*1024;
+const MAX_BATCH_RANGES=1024;
+// ADB passes the read script as one Windows command-line argument. Stay well
+// below the 32767-character CreateProcess limit and split extra-large batches.
+const MAX_SCRIPT_CHARS=24000;
 
 function address(value) {
   if(typeof value==='number' && (!Number.isSafeInteger(value)||value<0))throw Error('Address must be a safe integer or BigInt');
@@ -75,20 +79,31 @@ function createReader({adbPath,serial,pid,timeoutMs=15000}={}) {
     return bytes.subarray(within,within+length);
   }
   async function readMany(ranges) {
-    if(!Array.isArray(ranges)||ranges.length>256)throw Error('Invalid read batch');
+    if(!Array.isArray(ranges)||ranges.length>MAX_BATCH_RANGES)throw Error('Invalid read batch');
     const records=ranges.map(range=>({start:address(range.address),length:range.length}));
     if(records.some(r=>!Number.isInteger(r.length)||r.length<0||r.length>MAX_READ)||records.reduce((n,r)=>n+r.length,0)>32*1024*1024)throw Error('Invalid batch size');
     if(!records.some(r=>r.length))return records.map(()=>Buffer.alloc(0));
     await verifyIdentity();if(!cachedMaps)await maps();
     try{for(const r of records)if(r.length)ensureRange(cachedMaps,r.start,r.length);}catch{await maps();for(const r of records)if(r.length)ensureRange(cachedMaps,r.start,r.length);}
-    const requests=records.filter(r=>r.length).map(r=>({lo:r.start/PAGE*PAGE,hi:(r.start+BigInt(r.length)+PAGE-1n)/PAGE*PAGE})).sort((a,b)=>a.lo<b.lo?-1:a.lo>b.lo?1:0);
-    const spans=[];
-    for(const next of requests){const previous=spans.at(-1);if(previous&&next.lo<=previous.hi&&next.hi-previous.lo<=BigInt(MAX_READ+8192)){if(next.hi>previous.hi)previous.hi=next.hi;}else spans.push({...next});}
-    let expected=0;for(const span of spans){span.offset=expected;expected+=Number(span.hi-span.lo);}
-    const script='set -e\n'+spans.map(r=>`dd if=/proc/${pid}/mem bs=4096 skip=${r.lo/PAGE} count=${(r.hi-r.lo)/PAGE} status=none`).join('\n');
-    const bytes=await command(script,expected+65536);
-    if(bytes.length!==expected)throw Object.assign(Error('Short batched memory read'),{code:'SHORT_MEMORY_READ'});
-    return records.map(r=>{if(!r.length)return Buffer.alloc(0);const span=spans.find(s=>s.lo<=r.start&&s.hi>=r.start+BigInt(r.length));const offset=span.offset+Number(r.start-span.lo);return bytes.subarray(offset,offset+r.length);});
+    async function readBatch(batch){
+      if(!batch.length)return [];
+      if(!batch.some(r=>r.length))return batch.map(()=>Buffer.alloc(0));
+      const requests=batch.filter(r=>r.length).map(r=>({lo:r.start/PAGE*PAGE,hi:(r.start+BigInt(r.length)+PAGE-1n)/PAGE*PAGE})).sort((a,b)=>a.lo<b.lo?-1:a.lo>b.lo?1:0);
+      const spans=[];
+      for(const next of requests){const previous=spans.at(-1);if(previous&&next.lo<=previous.hi&&next.hi-previous.lo<=BigInt(MAX_READ+8192)){if(next.hi>previous.hi)previous.hi=next.hi;}else spans.push({...next});}
+      let expected=0;for(const span of spans){span.offset=expected;expected+=Number(span.hi-span.lo);}
+      const script='set -e\n'+spans.map(r=>`dd if=/proc/${pid}/mem bs=4096 skip=${r.lo/PAGE} count=${(r.hi-r.lo)/PAGE} status=none`).join('\n');
+      if(script.length>MAX_SCRIPT_CHARS&&batch.length>1){
+        const mid=batch.length>>1;
+        return [...await readBatch(batch.slice(0,mid)),...await readBatch(batch.slice(mid))];
+      }
+      await verifyIdentity();if(!cachedMaps)await maps();
+      try{for(const r of batch)if(r.length)ensureRange(cachedMaps,r.start,r.length);}catch{await maps();for(const r of batch)if(r.length)ensureRange(cachedMaps,r.start,r.length);}
+      const bytes=await command(script,expected+65536);
+      if(bytes.length!==expected)throw Object.assign(Error('Short batched memory read'),{code:'SHORT_MEMORY_READ'});
+      return batch.map(r=>{if(!r.length)return Buffer.alloc(0);const span=spans.find(s=>s.lo<=r.start&&s.hi>=r.start+BigInt(r.length));const offset=span.offset+Number(r.start-span.lo);return bytes.subarray(offset,offset+r.length);});
+    }
+    return readBatch(records);
   }
   return {pid,serial,maps,read,readMany,maxReadBytes:MAX_READ};
 }

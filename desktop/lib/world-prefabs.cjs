@@ -1,5 +1,8 @@
 'use strict';
 const {entityLabel,specialKind}=require('./live-entities.cjs');
+// Bigger batches cut the number of ADB/su launches. The reader splits a batch
+// automatically if its generated dd script would exceed the Windows CLI limit.
+const BATCH_SIZE=1024;
 async function captureWorldPrefabs({reader,metadata={}}={}) {
   if(!reader?.read||!reader?.readMany||!metadata.base)throw Error('Verified game reader and library base required');
   const ptr=async a=>(await reader.read(a,8)).readBigUInt64LE();
@@ -37,10 +40,10 @@ async function captureWorldPrefabs({reader,metadata={}}={}) {
     try{return await reader.readMany(ranges);}catch(error){if(ranges.length===1){skipped.unreadable++;return[null];}const mid=Math.floor(ranges.length/2);return[...await batch(ranges.slice(0,mid)),...await batch(ranges.slice(mid))];}
   }
   const records=[];
-  for(let i=0;i<count;i+=192){const out=await batch(Array.from({length:Math.min(192,count-i)},(_,j)=>({address:pointers.readBigUInt64LE((i+j)*8),length:96})));for(const b of out){if(!b)continue;if(b.readBigUInt64LE()!==recordClass){skipped.wrongClass++;continue;}if(b[92]){skipped.recycled++;continue;}const x=b.readFloatLE(24),z=b.readFloatLE(28);if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>100000||Math.abs(z)>100000){skipped.invalidPosition++;continue;}const name=b.readBigUInt64LE(40);if(!name){skipped.missingName++;continue;}records.push({id:b.readUInt32LE(16),objectId:b.readUInt32LE(20),x,z,name});}}
+  for(let i=0;i<count;i+=BATCH_SIZE){const out=await batch(Array.from({length:Math.min(BATCH_SIZE,count-i)},(_,j)=>({address:pointers.readBigUInt64LE((i+j)*8),length:96})));for(const b of out){if(!b)continue;if(b.readBigUInt64LE()!==recordClass){skipped.wrongClass++;continue;}if(b[92]){skipped.recycled++;continue;}const x=b.readFloatLE(24),z=b.readFloatLE(28);if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>100000||Math.abs(z)>100000){skipped.invalidPosition++;continue;}const name=b.readBigUInt64LE(40);if(!name){skipped.missingName++;continue;}records.push({id:b.readUInt32LE(16),objectId:b.readUInt32LE(20),x,z,name});}}
   const stringPointers=[...new Set(records.map(r=>r.name.toString()))],strings=new Map(),pending=[];
-  for(let i=0;i<stringPointers.length;i+=192){const group=stringPointers.slice(i,i+192),heads=await batch(group.map(p=>({address:BigInt(p)+16n,length:4})));heads.forEach((b,j)=>{const n=b?.readInt32LE();if(Number.isInteger(n)&&n>0&&n<=160)pending.push({key:group[j],length:n*2});});}
-  for(let i=0;i<pending.length;i+=192){const group=pending.slice(i,i+192),bodies=await batch(group.map(p=>({address:BigInt(p.key)+20n,length:p.length})));bodies.forEach((b,j)=>{if(b)strings.set(group[j].key,b.toString('utf16le'));});}
+  for(let i=0;i<stringPointers.length;i+=BATCH_SIZE){const group=stringPointers.slice(i,i+BATCH_SIZE),heads=await batch(group.map(p=>({address:BigInt(p)+16n,length:4})));heads.forEach((b,j)=>{const n=b?.readInt32LE();if(Number.isInteger(n)&&n>0&&n<=160)pending.push({key:group[j],length:n*2});});}
+  for(let i=0;i<pending.length;i+=BATCH_SIZE){const group=pending.slice(i,i+BATCH_SIZE),bodies=await batch(group.map(p=>({address:BigInt(p.key)+20n,length:p.length})));bodies.forEach((b,j)=>{if(b)strings.set(group[j].key,b.toString('utf16le'));});}
   const entities=[];for(const record of records){const prefab=strings.get(record.name.toString());if(!prefab||!/^[a-zA-Z0-9_./-]{1,160}$/.test(prefab)){skipped.missingName++;continue;}const label=entityLabel(prefab);entities.push({id:'world-prefab-'+record.id+'-'+record.objectId+'-'+prefab+'-'+Math.round(record.x*100)+'-'+Math.round(record.z*100),name:label,label,type:prefab,typeLabel:label,prefab,iconName:prefab,x:record.x,z:record.z,specialKind:specialKind(prefab),source:'world-prefab-cache',positionConfidence:'native-PrefabInfo-float-fields'});}
   const fresh=await reader.read(list,32);if((await ptr(manager+16n))!==list||fresh.readBigUInt64LE(16)!==items||fresh.readInt32LE(24)!==count)throw Error('World prefab list changed during capture');
   return {entities,capturedAt:new Date().toISOString(),scope:'world-prefab-cache',complete:false,coverage:'当前地图层的全局预制体缓存；包含远处初始物件，不保证所有动态变化。',containerStats:[{name:'WorldPrefabManager.data',count,accepted:entities.length}],diagnostics,skipped,worldId:metadata.roomId||null};

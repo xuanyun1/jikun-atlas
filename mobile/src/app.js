@@ -8,7 +8,7 @@
   const n = value => Number.isFinite(Number(value)) ? Number(value) : 0;
   const num = value => n(value).toLocaleString('zh-CN');
   const coord = value => (Math.round(n(value) * 10) / 10).toFixed(1).replace(/\.0$/, '');
-  const DEFAULT_PREFAB = new Set(['sculpture_knighthead', 'sculpture_bishophead', 'sculpture_rooknose', 'sculpture_knight', 'sculpture_bishop', 'sculpture_rook', 'sculpture_knightbody', 'sculpture_bishopbody', 'sculpture_rookbody']);
+  const DEFAULT_PREFAB = new Set(['sculpture_knighthead', 'sculpture_bishophead', 'sculpture_rooknose', 'sculpture_knight', 'sculpture_bishop', 'sculpture_rook', 'sculpture_knightbody', 'sculpture_bishopbody', 'sculpture_rookbody', 'multiplayer_portal', 'dragonfly_spawner', 'cave_entrance', 'cave_entrance_open', 'cave_entrance_open_cave', 'cave_entrance_ruins']);
   const PREF_KEY = 'fullmapvision.mobile.selection.v1';
   const LAST_KEY = 'fullmapvision.mobile.last';
   const MINI_KEY = 'fullmapvision.mobile.mini';
@@ -789,7 +789,8 @@
       chips.append(chip);
     }
     const query = state.query;
-    const filtered = state.types.filter(type => !query || type.searchText.includes(query));
+    const matchesType = type => !query || type.searchText.includes(query);
+    const filtered = query ? [...state.types.filter(type => state.selected.has(type.key) && !matchesType(type)), ...state.types.filter(matchesType)] : state.types;
     for (const type of filtered.slice(0, state.typesLimit)) {
       const row = node('label', 'filter-row');
       const checkbox = document.createElement('input');
@@ -1226,6 +1227,7 @@
   function applyCaptureUi() {
     const serverAvailable = !!state.capture.available;
     const available = serverAvailable || !!nativeBridge;
+    $('root-manager-button').hidden = true;
     $('scan-button').hidden = !available; $('empty-scan').hidden = !available;
     $('native-scan').hidden = !nativeBridge;
     const scanLabel = nativeBridge ? '一键读取当前地图' : '扫描本机游戏';
@@ -1240,10 +1242,16 @@
     if (nativeBridge) {
       hint.hidden = false;
       const structure = profile?.label ? `当前结构：${profile.label}${profile.verified === false ? '（结构尚未在手机上实测）' : ''}。` : '';
-      const rootNote = status?.capture?.rootDetected === false
-        ? '未检测到 su 命令，请确认手机已 Root；点击读取时会再次检查并请求授权。'
-        : '读取需要 Root 权限，首次点击会请求授权。';
+      const kernelSu = status?.capture?.rootManager === 'kernelsu';
+      const rootNote = kernelSu
+        ? (status?.capture?.rootDetected === true
+          ? '已检测到 KernelSU 授权。若读取仍提示未授权，请打开 KernelSU → 超级用户 → 荒野图志，确认超级用户开关已开启。'
+          : '检测到 KernelSU。MuMu 安卓 15 需要手动授权：打开 KernelSU → 超级用户 → 荒野图志 → 开启超级用户，再返回点读取。')
+        : status?.capture?.rootDetected === false
+          ? '未检测到 su 命令，请确认手机已 Root；点击读取时会再次检查并请求授权。'
+          : '读取需要 Root 权限，首次点击会请求授权。';
       hint.textContent = `进入目标地图后点「${scanLabel}」。${rootNote}${structure}${modeNote}`;
+      $('root-manager-button').hidden = !kernelSu;
     } else if (status) {
       hint.hidden = false;
       hint.textContent = serverAvailable
@@ -1303,8 +1311,13 @@
       toast('采集完成，结果已保存在本机');
       if (found && layer) await openArchiveLayer(found, layer);
     } catch (error) {
+      const rootManager = state.capture.status?.capture?.rootManager;
       const detail = (error.code === 'ROOT_REQUIRED' || error.code === 'ROOT_UNAVAILABLE')
-        ? (nativeBridge ? '未获得 Root 权限或未找到可用的 su，请确认手机已 Root 并允许本应用授权。' : '需要以 root 运行本机采集服务（Termux 中执行 su -c）。')
+        ? (nativeBridge
+            ? (rootManager === 'kernelsu'
+              ? 'KernelSU 尚未授权本应用。请打开 KernelSU → 超级用户 → 荒野图志 → 开启超级用户，再返回点击读取。'
+              : '未获得 Root 权限或未找到可用的 su，请确认手机已 Root 并允许本应用授权。')
+            : '需要以 root 运行本机采集服务（Termux 中执行 su -c）。')
         : errorText(error);
       libraryNotice('采集未完成：' + detail.replace(/[。.!！\s]+$/, '') + '。已有地图继续保留。', 'error');
       toast('扫描未完成');
@@ -1357,6 +1370,9 @@
     $('scan-button').addEventListener('click', scanDevice);
     $('empty-scan').addEventListener('click', scanDevice);
     $('native-scan').addEventListener('click', scanDevice);
+    $('root-manager-button').addEventListener('click', () => {
+      if (!nativeBridge?.openRootManager?.()) toast('未找到 KernelSU，请手动打开 KernelSU 授权');
+    });
     $('mini-toggle').addEventListener('click', toggleMini);
     $('system-pip').addEventListener('click', () => nativeBridge?.enterPictureInPicture?.());
     $('native-settings-button').addEventListener('click', () => nativeBridge?.openCaptureSettings?.());

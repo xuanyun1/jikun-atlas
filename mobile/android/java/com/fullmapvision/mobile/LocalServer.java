@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 final class LocalServer {
     static final int DEFAULT_PORT = 47832;
-    private static final String VERSION = "0.5.0";
+    private static final String VERSION = "0.6.0";
     private final Context context;
     private final int preferredPort;
     private ServerSocket serverSocket;
@@ -156,6 +156,8 @@ final class LocalServer {
             capture.put("supported", true);
             capture.put("reason", JSONObject.NULL);
             capture.put("rootDetected", RootShell.hasSu());
+            String rootManager = RootShell.rootManager(context);
+            capture.put("rootManager", rootManager == null ? JSONObject.NULL : rootManager);
             capture.put("mode", "terrain-and-world-prefab-markers");
             capture.put("profile", profile.statusJson());
             JSONObject status = new JSONObject();

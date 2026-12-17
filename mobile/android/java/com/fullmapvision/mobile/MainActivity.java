@@ -68,6 +68,14 @@ public final class MainActivity extends Activity {
         updatePipParams();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Refresh the Root/KernelSU hint after the user comes back from the
+        // root manager and has toggled this app's superuser permission.
+        if (webView != null) webView.evaluateJavascript("window.__nativeCaptureStatusChanged && window.__nativeCaptureStatusChanged()", null);
+    }
+
     private void configureWebView() {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -325,6 +333,25 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void openCaptureSettings() {
             runOnUiThread(MainActivity.this::showCaptureSettings);
+        }
+
+        @JavascriptInterface
+        public boolean openRootManager() {
+            for (String packageName : RootShell.KERNELSU_PACKAGES) {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                if (launch == null) continue;
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                final Intent intent = launch;
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(intent);
+                    } catch (Exception error) {
+                        Toast.makeText(MainActivity.this, "无法打开 KernelSU，请手动打开 KernelSU 授权", Toast.LENGTH_SHORT).show();
+                    }
+                });
+                return true;
+            }
+            return false;
         }
     }
 

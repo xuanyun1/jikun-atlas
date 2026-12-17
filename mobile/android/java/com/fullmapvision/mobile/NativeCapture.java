@@ -69,16 +69,21 @@ final class NativeCapture {
     static JSONObject capture(Context context, CaptureProfile profile) throws CaptureError {
         try {
             int pid = findGamePid();
-            long base = findLibraryBase(pid, profile.libraryName, profile.expectedSegmentSize);
-            long statics = findStatics(pid, base, profile);
-            Probe first = readProbe(context, pid, statics);
-            Terrain terrain = readTerrain(pid, first);
-            ObjectsResult objects = captureObjects(pid, base, profile, first);
-            Probe second = readProbe(context, pid, statics);
-            if (!second.worldKey.equals(first.worldKey)) {
-                throw new CaptureError("WORLD_CHANGED", "采集期间世界已切换，请重试。");
+            RootShell.openSession();
+            try {
+                long base = findLibraryBase(pid, profile.libraryName, profile.expectedSegmentSize);
+                long statics = findStatics(pid, base, profile);
+                Probe first = readProbe(context, pid, statics);
+                Terrain terrain = readTerrain(pid, first);
+                ObjectsResult objects = captureObjects(pid, base, profile, first);
+                Probe second = readProbe(context, pid, statics);
+                if (!second.worldKey.equals(first.worldKey)) {
+                    throw new CaptureError("WORLD_CHANGED", "采集期间世界已切换，请重试。");
+                }
+                return buildMap(context, pid, first, terrain, objects);
+            } finally {
+                RootShell.closeSession();
             }
-            return buildMap(context, pid, first, terrain, objects);
         } catch (CaptureError error) {
             throw error;
         } catch (Exception error) {
@@ -199,8 +204,13 @@ final class NativeCapture {
         long pages = ((long) offset + length + PAGE - 1) / PAGE;
         long expected = pages * PAGE;
         if (expected > MAX_READ) throw new CaptureError("MAP_TOO_LARGE", "地图数据超过手机一键读取的大小上限。");
-        String command = "dd if=/proc/" + pid + "/mem bs=4096 skip=" + pageIndex + " count=" + pages + " status=none";
-        RootShell.Result result = root(command, 30000);
+        RootShell.Result result;
+        try {
+            result = RootShell.readPages(pid, new long[]{pageIndex}, new long[]{pages}, 30000);
+        } catch (IOException error) {
+            throw new CaptureError("ROOT_UNAVAILABLE", "无法执行 su：" + (error.getMessage() == null ? error.toString() : error.getMessage()));
+        }
+        checkRootResult(result);
         if (result.stdout.length != expected) {
             String error = result.stderr == null ? "" : result.stderr.trim();
             if (error.toLowerCase(Locale.ROOT).contains("permission denied")) throw new CaptureError("ROOT_REQUIRED", "未获得 Root 权限或进程内存不可读。");
@@ -327,7 +337,7 @@ final class NativeCapture {
         int expected = (int) expectedLong;
         RootShell.Result result;
         try {
-            result = RootShell.execReadPages(pid, spanStarts, spanCounts, timeoutMs);
+            result = RootShell.readPages(pid, spanStarts, spanCounts, timeoutMs);
         } catch (IOException error) {
             throw new CaptureError("ROOT_UNAVAILABLE", "无法执行 su：" + (error.getMessage() == null ? error.toString() : error.getMessage()));
         }

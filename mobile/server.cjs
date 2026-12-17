@@ -87,7 +87,7 @@ function createMobileServer(options = {}) {
       if (pathname === '/api/mobile/status') {
         if (req.method !== 'GET') return json(res, 405, { error: 'METHOD_NOT_ALLOWED', message: '状态接口仅供读取。' });
         const capture = captureAvailability(config);
-    return json(res, 200, { app: 'fullmapvision-mobile', version: '0.5.0', platform: platformStart, build: publicBuild(), distReady: fs.existsSync(path.join(distDir, 'index.html')), capture });
+    return json(res, 200, { app: 'fullmapvision-mobile', version: '0.6.0', platform: platformStart, build: publicBuild(), distReady: fs.existsSync(path.join(distDir, 'index.html')), capture });
       }
       if (pathname === '/api/mobile/capture') {
         if (req.method !== 'POST') return json(res, 405, { error: 'METHOD_NOT_ALLOWED', message: '请使用扫描按钮开始采集。' });

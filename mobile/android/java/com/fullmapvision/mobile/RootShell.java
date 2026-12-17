@@ -1,13 +1,24 @@
 package com.fullmapvision.mobile;
 
+import android.content.Context;
+import android.util.Log;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 final class RootShell {
+    private static final String TAG = "FullMapVision";
     static final class Result {
         final int exitCode;
         final byte[] stdout;
@@ -25,6 +36,19 @@ final class RootShell {
             "/debug_ramdisk/su", "/data/adb/ksu/bin/su", "/data/adb/magisk/su",
             "/data/adb/apd/su", "/data/adb/ap/bin/su"
     };
+    static final String[] KERNELSU_PACKAGES = {"me.weishu.kernelsu", "com.rifsxd.ksunext"};
+
+    // A capture performs hundreds of small pointer/object reads. Starting a new
+    // su process for every dd call dominated capture time, so once a working su
+    // command is known we keep one read-only shell alive for the whole capture.
+    private static final long SESSION_START_TIMEOUT_MS = 8000L;
+    private static final long SESSION_MAX_BYTES = 2L * 1024L * 1024L;
+    private static final String SESSION_READY = "__FMV_SESSION_READY__";
+    private static final String SESSION_END = "__FMV_SESSION_END__";
+    private static final String SESSION_EOF = "\u0000FMV_SESSION_EOF";
+
+    private static volatile String lastWorkingCandidate;
+    private static final ThreadLocal<Session> SESSION = new ThreadLocal<>();
 
     private RootShell() {}
 
@@ -45,6 +69,24 @@ final class RootShell {
         }
     }
 
+    /**
+     * MuMu's Android 15 image uses KernelSU instead of a system su binary.
+     * KernelSU does not show a per-request dialog: the user must enable the app
+     * in KernelSU -> Superuser. Report that manager explicitly so the UI can
+     * show the right instructions and open it directly.
+     */
+    static String rootManager(Context context) {
+        for (String packageName : KERNELSU_PACKAGES) {
+            try {
+                context.getPackageManager().getPackageInfo(packageName, 0);
+                return "kernelsu";
+            } catch (Exception ignored) {
+            }
+        }
+        if (new File("/system/xbin/dusk").exists() || new File("/system/bin/dusk").exists()) return "kernelsu";
+        return hasSu() ? "su" : null;
+    }
+
     static Result exec(String command, long timeoutMs) throws IOException {
         requireReadOnly(command);
         return execute(command, timeoutMs);
@@ -56,14 +98,74 @@ final class RootShell {
      * possible through this interface.
      */
     static Result execReadPages(int pid, long[] pageStarts, long[] pageCounts, long timeoutMs) throws IOException {
+        validatePageRanges(pid, pageStarts, pageCounts);
+        return execute(buildReadPagesScript(pid, pageStarts, pageCounts), timeoutMs);
+    }
+
+    /**
+     * Same read-only page access as execReadPages, using the capture's persistent
+     * root session when one is active. Any session problem is handled by closing
+     * that session and falling back to the original one-command su path.
+     */
+    static Result readPages(int pid, long[] pageStarts, long[] pageCounts, long timeoutMs) throws IOException {
+        validatePageRanges(pid, pageStarts, pageCounts);
+        long totalBytes = 0L;
+        for (long count : pageCounts) totalBytes += count * 4096L;
+        Session session = SESSION.get();
+        if (session != null && totalBytes > 0L && totalBytes <= SESSION_MAX_BYTES) {
+            try {
+                byte[] decoded = session.readPages(pid, pageStarts, pageCounts, timeoutMs, totalBytes);
+                if (decoded.length == totalBytes) return new Result(0, decoded, "");
+            } catch (IOException ignored) {
+                // Re-run this read through the established one-shot path below.
+            }
+            closeCurrentSession();
+        }
+        return execReadPages(pid, pageStarts, pageCounts, timeoutMs);
+    }
+
+    /**
+     * Open the speed-up session after a normal root command has already proved
+     * that a particular su executable works. Failure is non-fatal: the capture
+     * continues with one-command reads.
+     */
+    static void openSession() {
+        if (SESSION.get() != null) return;
+        String candidate = lastWorkingCandidate;
+        if (candidate == null) return;
+        try {
+            SESSION.set(new Session(candidate));
+            Log.i(TAG, "Root read session ready");
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Root read session unavailable; continuing with one-shot su", error);
+            SESSION.remove();
+        }
+    }
+
+    static void closeSession() {
+        closeCurrentSession();
+    }
+
+    private static void closeCurrentSession() {
+        Session session = SESSION.get();
+        SESSION.remove();
+        if (session != null) session.close();
+    }
+
+    private static void validatePageRanges(int pid, long[] pageStarts, long[] pageCounts) throws IOException {
         if (pid <= 0) throw new IOException("无效的游戏进程");
         if (pageStarts == null || pageCounts == null || pageStarts.length == 0 || pageStarts.length != pageCounts.length) throw new IOException("无效的内存读取范围");
-        StringBuilder command = new StringBuilder("set -e\n");
         for (int index = 0; index < pageStarts.length; index++) {
             if (pageStarts[index] < 0 || pageCounts[index] <= 0) throw new IOException("无效的内存读取范围");
+        }
+    }
+
+    private static String buildReadPagesScript(int pid, long[] pageStarts, long[] pageCounts) {
+        StringBuilder command = new StringBuilder("set -e\n");
+        for (int index = 0; index < pageStarts.length; index++) {
             command.append("dd if=/proc/").append(pid).append("/mem bs=4096 skip=").append(pageStarts[index]).append(" count=").append(pageCounts[index]).append(" status=none\n");
         }
-        return execute(command.toString(), timeoutMs);
+        return command.toString();
     }
 
     private static Result execute(String command, long timeoutMs) throws IOException {
@@ -95,6 +197,7 @@ final class RootShell {
                 }
                 outThread.join(2000);
                 errThread.join(2000);
+                lastWorkingCandidate = candidate;
                 return new Result(process.exitValue(), stdout.toByteArray(), new String(stderr.toByteArray(), StandardCharsets.UTF_8));
             } catch (InterruptedException error) {
                 process.destroyForcibly();
@@ -124,5 +227,132 @@ final class RootShell {
         byte[] buffer = new byte[8192];
         int count;
         while ((count = input.read(buffer)) > 0) output.write(buffer, 0, count);
+    }
+
+    /**
+     * A single root shell used only to execute validated dd reads. Data comes
+     * back as base64 lines so shell errors and binary output can be separated
+     * without ever exposing a generic command interface.
+     */
+    private static final class Session {
+        private final Process process;
+        private final BufferedWriter input;
+        private final BlockingQueue<String> lines = new LinkedBlockingQueue<>();
+        private volatile boolean closed;
+
+        Session(String candidate) throws IOException {
+            Process started = new ProcessBuilder(candidate, "-c", "sh").redirectErrorStream(false).start();
+            this.process = started;
+            this.input = new BufferedWriter(new OutputStreamWriter(started.getOutputStream(), StandardCharsets.UTF_8));
+            Thread outThread = new Thread(() -> {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(started.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) lines.offer(line);
+                } catch (IOException ignored) {
+                } finally {
+                    lines.offer(SESSION_EOF);
+                }
+            }, "root-session-stdout");
+            Thread errThread = new Thread(() -> {
+                byte[] buffer = new byte[4096];
+                try (InputStream error = started.getErrorStream()) {
+                    while (error.read(buffer) >= 0) { /* drain */ }
+                } catch (IOException ignored) {
+                }
+            }, "root-session-stderr");
+            outThread.setDaemon(true);
+            errThread.setDaemon(true);
+            outThread.start();
+            errThread.start();
+            try {
+                send("echo '" + SESSION_READY + "'\n");
+                if (!awaitMarker(SESSION_READY, SESSION_START_TIMEOUT_MS)) throw new IOException("Root 会话未就绪");
+            } catch (IOException error) {
+                close();
+                throw error;
+            }
+        }
+
+        private synchronized void send(String command) throws IOException {
+            input.write(command);
+            input.flush();
+        }
+
+        private boolean awaitMarker(String marker, long timeoutMs) throws IOException {
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            while (true) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) return false;
+                String line;
+                try {
+                    line = lines.poll(remaining, TimeUnit.NANOSECONDS);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Root 会话被中断", error);
+                }
+                if (line == null) return false;
+                if (SESSION_EOF.equals(line)) throw new IOException("Root 会话已退出");
+                if (marker.equals(line)) return true;
+            }
+        }
+
+        private synchronized byte[] readPages(int pid, long[] pageStarts, long[] pageCounts, long timeoutMs, long expectedBytes) throws IOException {
+            if (closed) throw new IOException("Root 会话已关闭");
+            StringBuilder command = new StringBuilder("(\nset -e\n");
+            for (int index = 0; index < pageStarts.length; index++) {
+                command.append("dd if=/proc/").append(pid).append("/mem bs=4096 skip=").append(pageStarts[index]).append(" count=").append(pageCounts[index]).append(" status=none\n");
+            }
+            command.append(") | base64\necho '").append(SESSION_END).append("'\n");
+            send(command.toString());
+
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            long limitLong = expectedBytes + expectedBytes / 2L + 8192L;
+            int limit = (int) Math.min(Integer.MAX_VALUE - 16L, limitLong);
+            StringBuilder encoded = new StringBuilder((int) Math.min(Integer.MAX_VALUE - 16L, expectedBytes * 4L / 3L + 4096L));
+            while (true) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) throw new IOException("Root 会话读取超时");
+                String line;
+                try {
+                    line = lines.poll(remaining, TimeUnit.NANOSECONDS);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Root 会话被中断", error);
+                }
+                if (line == null) throw new IOException("Root 会话读取超时");
+                if (SESSION_EOF.equals(line)) throw new IOException("Root 会话已退出");
+                if (SESSION_END.equals(line)) break;
+                if (encoded.length() + line.length() > limit) throw new IOException("Root 会话返回了过多数据");
+                encoded.append(line);
+            }
+            try {
+                return Base64.getDecoder().decode(encoded.toString());
+            } catch (IllegalArgumentException error) {
+                throw new IOException("Root 会话返回无效数据", error);
+            }
+        }
+
+        private void close() {
+            if (closed) return;
+            closed = true;
+            try {
+                input.write("exit\n");
+                input.flush();
+            } catch (IOException ignored) {
+            }
+            try {
+                if (!process.waitFor(250, TimeUnit.MILLISECONDS)) {
+                    process.destroy();
+                    if (!process.waitFor(750, TimeUnit.MILLISECONDS)) process.destroyForcibly();
+                }
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                process.destroy();
+            }
+            try {
+                input.close();
+            } catch (IOException ignored) {
+            }
+        }
     }
 }
