@@ -37,9 +37,13 @@
     function drawMarkers(ctx,scene,v,entities,layers,labelLimit){
       const labels=new Map(),font='500 11px "Microsoft YaHei UI",system-ui';ctx.textAlign='center';ctx.textBaseline='top';ctx.font=font;let count=0;
       for(const e of entities){const p=e._position,x=v.x+p.tileX*v.scale,y=v.y+(scene.map.height-p.tileY)*v.scale;if(x<-32||y<-32||x>v.width+32||y>v.height+32)continue;ctx.drawImage(stamp(e),x-17,y-17,34,34);
-        if(!layers.labels||count>=labelLimit)continue;const label=e._label,w=e._labelWidth||(e._labelWidth=ctx.measureText(label).width+10),rect={x:x-w/2,y:y+17,w,h:18},cells=[];let collides=false;
-        for(let gy=Math.floor(rect.y/32);gy<=Math.floor((rect.y+18)/32);gy++)for(let gx=Math.floor(rect.x/128);gx<=Math.floor((rect.x+w)/128);gx++){const key=gx+','+gy;cells.push(key);for(const q of labels.get(key)||[])if(q.x<rect.x+w&&q.x+q.w>rect.x&&q.y<rect.y+18&&q.y+q.h>rect.y){collides=true;break;}}
-        if(collides)continue;for(const key of cells){if(!labels.has(key))labels.set(key,[]);labels.get(key).push(rect);}count++;ctx.fillStyle='rgba(15,24,23,.84)';ctx.fillRect(rect.x,rect.y,w,18);ctx.fillStyle='#f5eed7';ctx.fillText(label,x,rect.y+2);
+        if(!layers.labels||count>=labelLimit)continue;const label=e._label,w=e._labelWidth||(e._labelWidth=ctx.measureText(label).width+10);
+        const badge=e._shield?.badge||'',badgeW=badge?(e._shieldWidth||(e._shieldWidth=ctx.measureText(badge).width+12)):0,gap=badge?4:0,totalW=w+badgeW+gap;
+        const rect={x:x-totalW/2,y:y+17,w:totalW,h:18},cells=[];let collides=false;
+        for(let gy=Math.floor(rect.y/32);gy<=Math.floor((rect.y+18)/32);gy++)for(let gx=Math.floor(rect.x/128);gx<=Math.floor((rect.x+totalW)/128);gx++){const key=gx+','+gy;cells.push(key);for(const q of labels.get(key)||[])if(q.x<rect.x+totalW&&q.x+q.w>rect.x&&q.y<rect.y+18&&q.y+q.h>rect.y){collides=true;break;}}
+        if(collides)continue;for(const key of cells){if(!labels.has(key))labels.set(key,[]);labels.get(key).push(rect);}count++;
+        ctx.fillStyle='rgba(15,24,23,.84)';ctx.fillRect(rect.x,rect.y,w,18);ctx.fillStyle='#f5eed7';ctx.fillText(label,rect.x+w/2,rect.y+2);
+        if(badge){ctx.fillStyle=e._shield.color;ctx.fillRect(rect.x+w+gap,rect.y,badgeW,18);ctx.fillStyle='#fff';ctx.fillText(badge,rect.x+w+gap+badgeW/2,rect.y+2);}
       }
     }
     function drawMarkerLayer(ctx,scene,v,layers){

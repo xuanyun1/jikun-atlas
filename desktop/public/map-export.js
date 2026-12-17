@@ -184,7 +184,8 @@
     const width=Math.ceil(Math.max(1280,w*scale)+margin*2),contentWidth=width-margin*2;
     ctx.font=`600 32px ${FONT}`;
     const title=wrap(ctx,snapshot.archiveName||map.name||'本地存档',contentWidth);
-    const titleHeight=title.length*42,headerHeight=titleHeight+102;
+    const infoLines=Array.isArray(snapshot.infoLines)?snapshot.infoLines.map(text).filter(Boolean).slice(0,4):[];
+    const titleHeight=title.length*42,headerHeight=titleHeight+102+(infoLines.length?infoLines.length*27+10:0);
     const mapRect={x:(width-w*scale)/2,y:headerHeight,width:w*scale,height:h*scale,scale,mapWidth:w,mapHeight:h,pixelRatio:1};
     const entries=legend(snapshot),columns=Math.min(8,Math.max(1,Math.floor(contentWidth/340))),gap=22,columnWidth=(contentWidth-(columns-1)*gap)/columns;
     ctx.font=`20px ${FONT}`;
@@ -198,7 +199,7 @@
     if(width>LIMITS.maxEdge||height>LIMITS.maxEdge||width*height>LIMITS.maxPixels)throw Error('地图和图例超出单张 PNG 的尺寸上限，请减少勾选类型后再导出。');
     let rowY=legendTop+82;
     for(const row of rows){row.y=rowY;rowY+=row.height;}
-    return{width,height,margin,mapRect,title,headerHeight,legend:entries,legendTop,rows,columns,columnWidth,gap,footerTop};
+    return{width,height,margin,mapRect,title,titleHeight,infoLines,headerHeight,legend:entries,legendTop,rows,columns,columnWidth,gap,footerTop};
   }
   function writeLines(ctx,lines,x,y,lineHeight){for(let i=0;i<lines.length;i++)ctx.fillText(lines[i],x,y+i*lineHeight);}
   function drawLayout(ctx,layout,snapshot,iconFor){
@@ -209,11 +210,18 @@
     const capture=stamp(snapshot.capturedAt||snapshot.map?.entityScope?.capturedAt||snapshot.map?.capturedAt);
     ctx.font=`20px ${FONT}`;ctx.fillStyle='#627265';
     ctx.fillText(`${snapshot.layerName||'地图'} · ${snapshot.map.width} × ${snapshot.map.height} 格 · 扫描时间 ${capture?.display||'未记录'}（香港时间）`,margin,28+layout.title.length*42+8);
+    if(layout.infoLines.length){
+      ctx.font=`18px ${FONT}`;ctx.fillStyle='#425b50';
+      const infoTop=28+layout.title.length*42+40;
+      for(let i=0;i<layout.infoLines.length;i++)ctx.fillText(layout.infoLines[i],margin,infoTop+i*27,width-margin*2);
+    }
     ctx.fillStyle='#172f2a';ctx.fillRect(mapRect.x,mapRect.y,mapRect.width,mapRect.height);
     ctx.font=`600 26px ${FONT}`;ctx.fillStyle='#193d32';
     ctx.fillText(`当前图例 · ${layout.legend.length} 类 · ${(snapshot.visibleEntities||[]).length} 个标记`,margin,layout.legendTop);
     ctx.font=`18px ${FONT}`;ctx.fillStyle='#627265';
-    const filter=`${snapshot.sourceLabel||'全部来源'}${snapshot.query?` · 搜索：${snapshot.query}`:''}`;
+    const shieldCounts=new Map();for(const entity of snapshot.visibleEntities||[]){const badge=entity._shield?.badge;if(badge)shieldCounts.set(badge,(shieldCounts.get(badge)||0)+1);}
+    const shieldSummary=[...shieldCounts].map(([badge,count])=>`${badge}×${count}`).join('、');
+    const filter=[snapshot.sourceLabel||'全部来源',shieldSummary?`元素盾：${shieldSummary}`:''].filter(Boolean).join(' · ');
     ctx.fillText(filter,margin,layout.legendTop+38,width-margin*2);
     ctx.strokeStyle='#d9dfd2';ctx.lineWidth=1;
     for(const row of layout.rows)for(let column=0;column<row.items.length;column++){
@@ -230,7 +238,7 @@
     if(!layout.legend.length){ctx.fillStyle='#627265';ctx.font=`20px ${FONT}`;ctx.fillText('当前筛选条件下没有标记。',margin,layout.legendTop+88);}
     ctx.strokeStyle='#cbd5c5';ctx.beginPath();ctx.moveTo(margin,layout.footerTop);ctx.lineTo(width-margin,layout.footerTop);ctx.stroke();
     ctx.font=`17px ${FONT}`;ctx.fillStyle='#627265';
-    ctx.fillText('荒野图志 · 当前图层全图 · 采用导出时的类型、来源和搜索筛选',margin,layout.footerTop+18);
+    ctx.fillText('荒野图志 · 当前图层全图 · 按导出时的类型和来源筛选',margin,layout.footerTop+18);
     ctx.fillText('缓存位置及刷新点不代表当前存在或存活；地图朝向与网页显示一致。',margin,layout.footerTop+46);
   }
   async function create(snapshot,options={}){

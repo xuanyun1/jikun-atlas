@@ -49,7 +49,7 @@ final class NativeCapture {
 
     private static final class Probe {
         long app, data, level, info, bounds, count, width, height, world, room, complex;
-        long levelType, worldMapId, isCave, personalSandboxId, master, curPlayModel;
+        long levelType, worldMapId, isCave, personalSandboxId, master, curPlayModel, difficulty;
         String worldKey;
     }
 
@@ -394,7 +394,7 @@ final class NativeCapture {
             throw new CaptureError("PROBE_FAILED", "只读探测失败" + (detail.isEmpty() ? "（退出码 " + exitCode + "）" : "：" + detail));
         }
         String[] parts = cleaned.split("\\s+");
-        if (parts.length != 17) throw new CaptureError("PROBE_FAILED", "地图指针尚未稳定，请稍后重试。");
+        if (parts.length != 18) throw new CaptureError("PROBE_FAILED", "地图指针尚未稳定，请稍后重试。");
         for (String part : parts) if (!part.matches("\\d+")) throw new CaptureError("PROBE_FAILED", "地图指针尚未稳定，请稍后重试。");
         Probe probe = new Probe();
         probe.app = Long.parseUnsignedLong(parts[0]);
@@ -414,6 +414,7 @@ final class NativeCapture {
         probe.personalSandboxId = Long.parseUnsignedLong(parts[14]);
         probe.master = Long.parseUnsignedLong(parts[15]);
         probe.curPlayModel = Long.parseUnsignedLong(parts[16]);
+        probe.difficulty = Long.parseUnsignedLong(parts[17]);
         if (probe.width < 1 || probe.height < 1 || probe.width > 8192 || probe.height > 8192 || probe.count < 1 || probe.count > 4000000 || probe.count != probe.width * probe.height) {
             throw new CaptureError("WORLD_NOT_READY", "等待游戏进入世界并完成地图加载。");
         }
@@ -752,6 +753,8 @@ final class NativeCapture {
         source.put("complexMapId", complexId);
         source.put("worldMapId", probe.worldMapId);
         source.put("levelType", levelType);
+        source.put("difficulty", probe.difficulty);
+        source.put("curPlayModel", probe.curPlayModel);
         source.put("inDSTCave", inCave);
         source.put("personalSandboxId", probe.personalSandboxId);
         source.put("capturedAt", capturedAt);

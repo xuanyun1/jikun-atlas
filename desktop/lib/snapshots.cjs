@@ -15,7 +15,7 @@ function validate(map) {
   return map;
 }
 function summary(map) {
-  return {id:map.id,name:map.name,label:map.label,width:map.width,height:map.height,capturedAt:map.capturedAt,sourceKind:'captured-world',deviceId:map.source.deviceId,deviceName:map.source.deviceName,roomId:map.source.roomId,complexMapId:map.source.complexMapId,worldMapId:map.source.worldMapId,levelType:map.source.levelType,personalSandboxId:map.source.personalSandboxId??null,gameArchiveName:map.source.gameArchiveName||null,archiveNameSource:map.source.archiveNameSource||null,layer:map.layer||layerFor(map.source),inDSTCave:map.source.inDSTCave??null,archiveGroupId:map.source.archiveGroupId||null,entityCount:map.entities?.length||0};
+  return {id:map.id,name:map.name,label:map.label,width:map.width,height:map.height,capturedAt:map.capturedAt,sourceKind:'captured-world',deviceId:map.source.deviceId,deviceName:map.source.deviceName,roomId:map.source.roomId,complexMapId:map.source.complexMapId,worldMapId:map.source.worldMapId,levelType:map.source.levelType,difficulty:map.source.difficulty??null,personalSandboxId:map.source.personalSandboxId??null,gameArchiveName:map.source.gameArchiveName||null,archiveNameSource:map.source.archiveNameSource||null,layer:map.layer||layerFor(map.source),inDSTCave:map.source.inDSTCave??null,archiveGroupId:map.source.archiveGroupId||null,entityCount:map.entities?.length||0};
 }
 function directorySignature() {
   let names;try{names=fs.readdirSync(DIRECTORY).filter(name=>/^[0-9a-f]{24}\.json$/.test(name)).sort();}catch(error){if(error.code==='ENOENT')return'missing';throw error;}
@@ -59,7 +59,7 @@ function buildSnapshotMap(device,captureResult) {
   const identity=[device.id,meta.roomId,meta.levelType??'',meta.worldMapId??''].join('\n')+(meta.inDSTCave===true?'\nunderground':'');
   const id=crypto.createHash('sha256').update(identity).digest('hex').slice(0,24);
   const name=(meta.levelType===3?'家园':meta.levelType===1?'沙盒世界':'世界')+layerLabel+' · '+(meta.complexMapId||meta.roomId);
-  const source={kind:'runtime-snapshot',type:'runtime-snapshot',deviceId:device.id,deviceName:device.name,roomId:meta.roomId,complexMapId:meta.complexMapId,worldMapId:meta.worldMapId,levelType:meta.levelType,inDSTCave:typeof meta.inDSTCave==='boolean'?meta.inDSTCave:null,personalSandboxId:meta.personalSandboxId??null,capturedAt:meta.capturedAt,gameVersion:device.gameVersion,readOnly:true,terrainSha256:meta.dataSha256};
+  const source={kind:'runtime-snapshot',type:'runtime-snapshot',deviceId:device.id,deviceName:device.name,roomId:meta.roomId,complexMapId:meta.complexMapId,worldMapId:meta.worldMapId,levelType:meta.levelType,difficulty:Number.isInteger(meta.difficulty)?meta.difficulty:null,curPlayModel:Number.isInteger(meta.curPlayModel)?meta.curPlayModel:null,inDSTCave:typeof meta.inDSTCave==='boolean'?meta.inDSTCave:null,personalSandboxId:meta.personalSandboxId??null,capturedAt:meta.capturedAt,gameVersion:device.gameVersion,readOnly:true,terrainSha256:meta.dataSha256};
   source.archiveGroupId=typeof meta.archiveKey==='string'&&/^[0-9a-f]{24}$/.test(meta.archiveKey)?crypto.createHash('sha256').update(device.id+'\n'+meta.archiveKey).digest('hex').slice(0,24):null;
   source.gameArchiveName=typeof meta.archiveName==='string'&&meta.archiveName.trim()?meta.archiveName.trim():null;
   source.archiveNameSource=source.gameArchiveName?(meta.archiveNameSource||'game-memory'):null;

@@ -27,4 +27,5 @@ iscave=$(od -An -t u1 -N1 -j $(a "$level" 104) /proc/__PID__/mem | tr -d ' \n')
 sandbox=$(i $(a "$level" 36))
 playmodel=$(i $(a "$level" 24))
 master=0; if [ "$sandbox" -gt 0 ] && [ "$playmodel" = 1 ]; then master=$(i $(a "$level" 60)); fi
-printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$height" "$world" "$room" "$complex" "$leveltype" "$mapid" "$iscave" "$sandbox" "$master" "$playmodel"
+difficulty=$(i $(a "$level" 88))
+printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$height" "$world" "$room" "$complex" "$leveltype" "$mapid" "$iscave" "$sandbox" "$master" "$playmodel" "$difficulty"

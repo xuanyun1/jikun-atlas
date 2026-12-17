@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const ROOT = path.resolve(__dirname, '..');
 const DESKTOP_PUBLIC = path.resolve(ROOT, '..', 'desktop', 'public');
 const DIST = path.join(ROOT, 'dist');
-const SHARED = ['entity-catalog.js', 'entity-groups.js', 'map-render-index.js', 'map-renderer.js', 'map-export.js'];
+const SHARED = ['entity-catalog.js', 'entity-shields.js', 'entity-groups.js', 'map-render-index.js', 'map-renderer.js', 'map-export.js'];
 const REQUIRED_ICONS = ['icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-touch-icon.png'];
 
 function fail(message) { console.error('构建失败：' + message); process.exitCode = 1; throw Error(message); }

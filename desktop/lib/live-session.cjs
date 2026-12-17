@@ -69,7 +69,8 @@ iscave=$(od -An -t u1 -N1 -j $(a "$level" 104) /proc/${pid}/mem | tr -d ' \\n')
 sandbox=$(i $(a "$level" 36))
 playmodel=$(i $(a "$level" 24))
 master=0; if [ "$sandbox" -gt 0 ] && [ "$playmodel" = 1 ]; then master=$(i $(a "$level" 60)); fi
-printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$height" "$world" "$room" "$complex" "$leveltype" "$mapid" "$iscave" "$sandbox" "$master" "$playmodel"
+difficulty=$(i $(a "$level" 88))
+printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$height" "$world" "$room" "$complex" "$leveltype" "$mapid" "$iscave" "$sandbox" "$master" "$playmodel" "$difficulty"
 `;
   async function probe() {
     let result;try{result=await invoke(['exec-out','su','-c',script],65536);}catch(error){if(error.code===43)throw waiting('游戏进程已退出','GAME_NOT_RUNNING');if(error.code===42)throw waiting('等待地图加载完成');throw Object.assign(Error('只读探测失败，请确认设备仍已开启 Root：'+(error.stderr?.toString().trim()||error.message)),{code:'PROBE_FAILED'});}
@@ -77,10 +78,10 @@ printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$heigh
     if(exit?.[1]==='43')throw waiting('等待游戏启动','GAME_NOT_RUNNING');
     if(exit?.[1]==='42')throw waiting('等待地图加载完成');
     const values=output.replace(/PROBE_EXIT=\d+/,'').trim().split(/\s+/);
-    if(values.length!==17||values.some(v=>!/^\d+$/.test(v)))throw Object.assign(waiting('地图指针尚未稳定'),{probeOutput:result.stdout.toString().slice(0,600)});
-    const [app,data,level,info,bounds,count,width,height,world,room,complex,levelType,worldMapId,isCave,personalSandboxId,master,curPlayModel]=values.map(BigInt);
+    if(values.length!==18||values.some(v=>!/^\d+$/.test(v)))throw Object.assign(waiting('地图指针尚未稳定'),{probeOutput:result.stdout.toString().slice(0,600)});
+    const [app,data,level,info,bounds,count,width,height,world,room,complex,levelType,worldMapId,isCave,personalSandboxId,master,curPlayModel,difficulty]=values.map(BigInt);
     const archiveKey=curPlayModel===1n&&personalSandboxId>0n&&master>0n?crypto.createHash('sha256').update(serial+':'+master+':'+personalSandboxId).digest('hex').slice(0,24):null;
-    return {app,data,level,info,bounds,room,complex,world,count:Number(count),width:Number(width),height:Number(height),levelType:Number(levelType),worldMapId:Number(worldMapId),inDSTCave:isCave===1n,personalSandboxId:Number(personalSandboxId),archiveKey,curPlayModel:Number(curPlayModel),pid,worldKey:crypto.createHash('sha256').update(serial+':'+pid+':'+level+':'+info+':'+world+':'+room+':'+complex+':'+isCave).digest('hex').slice(0,24)};
+    return {app,data,level,info,bounds,room,complex,world,count:Number(count),width:Number(width),height:Number(height),levelType:Number(levelType),worldMapId:Number(worldMapId),inDSTCave:isCave===1n,personalSandboxId:Number(personalSandboxId),archiveKey,curPlayModel:Number(curPlayModel),difficulty:Number(difficulty),pid,worldKey:crypto.createHash('sha256').update(serial+':'+pid+':'+level+':'+info+':'+world+':'+room+':'+complex+':'+isCave).digest('hex').slice(0,24)};
   }
   async function terrain(initial) {
     const p=initial||await probe();
@@ -92,7 +93,7 @@ printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$heigh
     if(lengths.some(n=>n<0||n>512))throw waiting('世界标识尚未稳定');
     const [data,roomBytes,complexBytes]=await reader.readMany([{address:p.info+32n,length:p.count*32},{address:p.room+20n,length:lengths[0]*2},{address:p.complex+20n,length:lengths[1]*2}]);
     const after=await probe();if(after.worldKey!==p.worldKey)throw waiting('世界切换中，等待新图');
-    const metadata={capturedAt:new Date().toISOString(),pid,serial,base:'0x'+base.toString(16),width:p.width,height:p.height,count:p.count,stride:32,roomId:roomBytes.toString('utf16le'),complexMapId:complexBytes.toString('utf16le'),worldMapId:p.worldMapId,levelType:p.levelType,inDSTCave:p.inDSTCave,personalSandboxId:p.personalSandboxId,archiveKey:p.archiveKey,source:'read-only-game-memory',consistentMapPointer:true,dataSha256:crypto.createHash('sha256').update(data).digest('hex')};
+    const metadata={capturedAt:new Date().toISOString(),pid,serial,base:'0x'+base.toString(16),width:p.width,height:p.height,count:p.count,stride:32,roomId:roomBytes.toString('utf16le'),complexMapId:complexBytes.toString('utf16le'),worldMapId:p.worldMapId,levelType:p.levelType,inDSTCave:p.inDSTCave,personalSandboxId:p.personalSandboxId,curPlayModel:p.curPlayModel,difficulty:p.difficulty,archiveKey:p.archiveKey,source:'read-only-game-memory',consistentMapPointer:true,dataSha256:crypto.createHash('sha256').update(data).digest('hex')};
     return {metadata,header,bounds,data,probe:p};
   }
   return {pid,serial,reader,base,probe,terrain};

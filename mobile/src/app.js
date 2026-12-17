@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const catalog = window.MapEntityCatalog || {};
   const groupsApi = window.MapEntityGroups;
+  const shieldsApi = window.MapEntityShields || null;
   const storeLogic = window.MapStoreLogic;
   const nativeBridge = window.FullmapAndroid || null;
   const n = value => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -12,6 +13,112 @@
   const PREF_KEY = 'fullmapvision.mobile.selection.v1';
   const LAST_KEY = 'fullmapvision.mobile.last';
   const MINI_KEY = 'fullmapvision.mobile.mini';
+  const ARCHIVE_ORDER_KEY = 'fullmapvision.mobile.archiveOrder.v1';
+
+  /* ---------- Contextual, illustrated help tips ---------- */
+  function tipSvg(body) {
+    return `<svg viewBox="0 0 320 148" xmlns="http://www.w3.org/2000/svg" role="presentation">${body}</svg>`;
+  }
+  function helpArtRead() {
+    return tipSvg(`
+      <defs><linearGradient id="tipRead" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0c978a"/><stop offset="1" stop-color="#2d7fc5"/></linearGradient></defs>
+      <rect x="22" y="10" width="100" height="128" rx="22" fill="#fff" stroke="#cbdfea" stroke-width="2"/>
+      <rect x="52" y="20" width="40" height="6" rx="3" fill="#e5eef6"/>
+      <rect x="32" y="38" width="80" height="29" rx="10" fill="url(#tipRead)"/>
+      <text x="72" y="57" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">一键读取</text>
+      <rect x="32" y="77" width="80" height="46" rx="10" fill="#e8f4f2"/>
+      <path d="M36 101 51 90l13 8 15-12 17 12v14H36Z" fill="#8bcbbb"/>
+      <circle cx="88" cy="89" r="7" fill="#fff" stroke="#1b988c" stroke-width="3"/>
+      <path d="M136 66h34m-10-10 10 10-10 10" fill="none" stroke="#1e9e91" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="188" y="27" width="108" height="94" rx="18" fill="#fff" stroke="#cbdfea" stroke-width="2"/>
+      <rect x="200" y="38" width="84" height="24" rx="8" fill="#eef5fb"/>
+      <text x="242" y="54" text-anchor="middle" font-size="11" font-weight="600" fill="#315878">JSON / PNG</text>
+      <rect x="200" y="72" width="58" height="7" rx="3.5" fill="#d9e7f3"/>
+      <rect x="200" y="86" width="75" height="7" rx="3.5" fill="#e8f0f8"/>
+      <rect x="200" y="100" width="48" height="7" rx="3.5" fill="#e8f0f8"/>
+      <circle cx="289" cy="28" r="15" fill="#17a491"/>
+      <path d="M282 28h14m-5-5 5 5-5 5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `);
+  }
+  function helpArtMap() {
+    return tipSvg(`
+      <rect x="18" y="10" width="204" height="128" rx="22" fill="#e9f4fb" stroke="#c6dbeb" stroke-width="2"/>
+      <rect x="37" y="30" width="52" height="38" rx="9" fill="#d9efe7"/>
+      <rect x="96" y="30" width="60" height="38" rx="9" fill="#cbe5f8"/>
+      <rect x="163" y="30" width="40" height="38" rx="9" fill="#e7e1fb"/>
+      <rect x="37" y="76" width="52" height="41" rx="9" fill="#e7e1fb"/>
+      <rect x="96" y="76" width="60" height="41" rx="9" fill="#d9efe7"/>
+      <rect x="163" y="76" width="40" height="41" rx="9" fill="#cbe5f8"/>
+      <circle cx="126" cy="68" r="15" fill="#fff" stroke="#1da192" stroke-width="3"/>
+      <path d="M126 59v18m-9-9h18" stroke="#1da192" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="257" cy="53" r="25" fill="#fff" stroke="#c5d9e9" stroke-width="2"/>
+      <text x="257" y="62" text-anchor="middle" font-size="27" font-weight="700" fill="#2479ba">＋</text>
+      <circle cx="284" cy="97" r="18" fill="#fff" stroke="#c5d9e9" stroke-width="2"/>
+      <text x="284" y="105" text-anchor="middle" font-size="23" font-weight="700" fill="#2479ba">−</text>
+      <rect x="222" y="122" width="80" height="21" rx="10.5" fill="#0f7d74"/>
+      <text x="262" y="137" text-anchor="middle" font-size="10" font-weight="600" fill="#fff">拖动 · 捏合</text>
+    `);
+  }
+  function helpArtFilter() {
+    const check = x => `<rect x="${x}" y="58" width="13" height="13" rx="4" fill="#17988c"/><path d="m${x + 3.2} 64.5 2.8 2.8 4.6-5.2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return tipSvg(`
+      <rect x="16" y="8" width="288" height="34" rx="17" fill="#fff" stroke="#c5daea" stroke-width="2"/>
+      <circle cx="38" cy="25" r="7" fill="none" stroke="#2782ad" stroke-width="2.5"/>
+      <path d="m43 30 6 6" stroke="#2782ad" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="57" y="30" font-size="13" font-weight="600" fill="#1e354d">樱花树</text>
+      <rect x="16" y="51" width="288" height="27" rx="10" fill="#e1f4ef" stroke="#b9e0d5" stroke-width="1.5"/>
+      ${check(28)}
+      <text x="50" y="70" font-size="12" font-weight="600" fill="#1a3b37">樱花树 · 资源</text>
+      <rect x="16" y="82" width="288" height="27" rx="10" fill="#e1f4ef" stroke="#b9e0d5" stroke-width="1.5"/>
+      ${check(28).replace('y="58"', 'y="89"').replace('64.5', '95.5').replace(' 2.8 2.8', '2.8 2.8')}
+      <text x="50" y="101" font-size="12" font-weight="600" fill="#1a3b37">樱花树 · 特殊地标</text>
+      <rect x="16" y="113" width="288" height="27" rx="10" fill="#fff" stroke="#d6e6f1" stroke-width="1.5"/>
+      <rect x="28" y="120" width="13" height="13" rx="4" fill="none" stroke="#96b2c6" stroke-width="1.8"/>
+      <text x="50" y="132" font-size="12" fill="#446380">樱花地面</text>
+    `);
+  }
+  function helpArtExport() {
+    return tipSvg(`
+      <rect x="30" y="9" width="184" height="130" rx="20" fill="#fff" stroke="#c8dfec" stroke-width="2"/>
+      <rect x="43" y="22" width="158" height="55" rx="12" fill="#d9efe7"/>
+      <rect x="43" y="22" width="80" height="27" rx="10" fill="#cbe5f8"/>
+      <rect x="124" y="65" width="77" height="12" rx="6" fill="#dff1e8"/>
+      <rect x="43" y="88" width="110" height="8" rx="4" fill="#dce9f5"/>
+      <rect x="43" y="102" width="76" height="8" rx="4" fill="#e9f1f8"/>
+      <rect x="43" y="116" width="92" height="8" rx="4" fill="#e9f1f8"/>
+      <rect x="145" y="99" width="56" height="29" rx="10" fill="#0e8b80"/>
+      <text x="173" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">PNG</text>
+      <circle cx="270" cy="65" r="31" fill="#fff" stroke="#c5d9e9" stroke-width="2"/>
+      <path d="M270 48v27m-10-9 10 10 10-10M258 83h24" fill="none" stroke="#1e8f87" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="281" cy="109" r="16" fill="#17a491"/>
+      <path d="m274 109 5 5 9-10" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `);
+  }
+  function helpArtOrder() {
+    return tipSvg(`
+      <rect x="20" y="13" width="280" height="34" rx="14" fill="#e3f4ef" stroke="#b7dfd3" stroke-width="1.5"/>
+      <g fill="#6b9d95"><circle cx="42" cy="23" r="2.4"/><circle cx="49" cy="23" r="2.4"/><circle cx="42" cy="30" r="2.4"/><circle cx="49" cy="30" r="2.4"/><circle cx="42" cy="37" r="2.4"/><circle cx="49" cy="37" r="2.4"/></g>
+      <text x="67" y="36" font-size="13" font-weight="600" fill="#17384a">我的地图</text>
+      <rect x="228" y="23" width="52" height="16" rx="8" fill="#cdebe2"/>
+      <text x="254" y="35" text-anchor="middle" font-size="10" font-weight="600" fill="#177b72">2 层</text>
+      <rect x="20" y="59" width="280" height="34" rx="14" fill="#fff" stroke="#d5e5f0" stroke-width="1.5"/>
+      <g fill="#88a7b8"><circle cx="42" cy="69" r="2.4"/><circle cx="49" cy="69" r="2.4"/><circle cx="42" cy="76" r="2.4"/><circle cx="49" cy="76" r="2.4"/><circle cx="42" cy="83" r="2.4"/><circle cx="49" cy="83" r="2.4"/></g>
+      <text x="67" y="82" font-size="13" font-weight="600" fill="#24475e">沙盒世界</text>
+      <rect x="228" y="68" width="52" height="16" rx="8" fill="#e8f1f9"/>
+      <text x="254" y="80" text-anchor="middle" font-size="10" font-weight="600" fill="#537893">1 层</text>
+      <rect x="20" y="105" width="280" height="34" rx="14" fill="#fff" stroke="#d5e5f0" stroke-width="1.5"/>
+      <g fill="#88a7b8"><circle cx="42" cy="115" r="2.4"/><circle cx="49" cy="115" r="2.4"/><circle cx="42" cy="122" r="2.4"/><circle cx="49" cy="122" r="2.4"/><circle cx="42" cy="129" r="2.4"/><circle cx="49" cy="129" r="2.4"/></g>
+      <text x="67" y="128" font-size="13" font-weight="600" fill="#24475e">家园</text>
+      <path d="M285 24v39M280 31l5-7 5 7M279 105l5 7 5-7" fill="none" stroke="#1a9c8e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `);
+  }
+  const HELP_TIPS = {
+    read: { eyebrow: '读取 · 导入', title: '把当前世界放进手机', art: helpArtRead(), copy: '<p>进入游戏目标世界后回到应用，点「一键读取当前地图」；也可以点「导入存档」选择桌面版导出的 JSON / PNG。</p><ul><li>读取需要 Root；MuMu 安卓 15 请先在 KernelSU 中授权本应用。</li><li>读取时不要退出游戏或切换世界。</li></ul>' },
+    order: { eyebrow: '我的地图 · 编辑', title: '像歌单一样整理存档', art: helpArtOrder(), copy: '<p>点「编辑」后，拖动每行左侧的 <strong>⋮⋮</strong> 手柄就能调整顺序。</p><ul><li>顺序保存在本机，也支持用方向键移动。</li><li>编辑状态可重命名、导出 JSON 或删除本机副本。</li></ul>' },
+    map: { eyebrow: '地图操作', title: '移动、缩放与点选', art: helpArtMap(), copy: '<p>单指拖动地图，双指捏合缩放；右下角的 <strong>＋ / − / 适应</strong> 也能缩放和回到全图。</p><ul><li>点标记或空地查看名称与坐标，可复制坐标。</li><li>上方页签切换主世界 / 地下；「ⓘ 存档信息」查看难度等详情。</li></ul>' },
+    filter: { eyebrow: '筛选 · 类型搜索', title: '只显示你关心的物件', art: helpArtFilter(), copy: '<p>在搜索框输入名称，例如「樱花树」。<strong>搜索只查找类型，不会隐藏地图上已选的其他标记</strong>；可以直接继续勾选，搜索词留着也没关系。</p><ul><li>勾选复选框显示该类型；类目标签可整类开关。</li><li>「来源」区分本次实采与缓存位置；下方结果可点击定位。</li></ul>' },
+    export: { eyebrow: '图层 · 导出', title: '导出一张带信息的地图 PNG', art: helpArtExport(), copy: '<p>在「图层」里开关地形纹理、物件名称、地形名、道路和网格，再点「导出当前图层 PNG」。</p><ul><li>PNG 带存档信息、元素盾、中文图例，并内嵌完整存档 JSON，可再次导入。</li><li>导出当前图层的完整地图，不受当前缩放影响。</li></ul>' },
+  };
 
   const canvas = $('map-canvas'), mainContext = canvas.getContext('2d');
   const miniCanvas = $('mini-canvas'), miniContext = miniCanvas.getContext('2d');
@@ -33,6 +140,7 @@
 
   const state = {
     archives: [], archive: null, archiveQuery: '', map: null, layerMeta: null,
+    libraryEditing: false, archiveOrder: (() => { const value = readStored(ARCHIVE_ORDER_KEY, []); return Array.isArray(value) ? value.filter(id => typeof id === 'string').slice(0, 1000) : []; })(),
     types: [], selected: new Set(), prefs: sanitizePrefs(readStored(PREF_KEY, null)),
     query: '', source: 'all', point: null, request: 0,
     typesLimit: 80, resultsLimit: 60, searchTimer: 0,
@@ -44,7 +152,7 @@
     mini: { open: false, x: 0, y: 0, width: 0, height: 0, cw: 0, ch: 0, dpr: 1, view: { x: 0, y: 0, scale: 1, fitScale: 1 } },
   };
   let groundCache = state.groundCache;
-  let activeSheet = null, sheetTimer = 0, toastTimer = 0;
+  let activeSheet = null, sheetTimer = 0, toastTimer = 0, helpReturnSheet = null, helpTipTrigger = null;
   let deferredInstallPrompt = null, persistRequested = false;
 
   function node(tag, className, text) {
@@ -52,6 +160,14 @@
     if (className) element.className = className;
     if (text !== undefined) element.textContent = String(text);
     return element;
+  }
+  function shieldBadge(entity) {
+    const shield = entity?._shield;
+    if (!shield) return null;
+    const badge = node('span', 'shield-badge', shield.badge);
+    badge.style.setProperty('--shield-color', shield.color);
+    badge.title = `元素盾：${shield.label}`;
+    return badge;
   }
   function iconElement(url, className = '') {
     if (!url) return null;
@@ -116,6 +232,18 @@
     return storeLogic?.layerKind ? storeLogic.layerKind(map) : (map?.layer || 'unknown');
   }
   function layerLabel(kind) { return storeLogic?.layerLabel ? storeLogic.layerLabel(kind) : kind; }
+  const difficultyLabel = value => ['轻松', '普通', '困难', '噩梦'][Number(value)] ?? (Number.isInteger(Number(value)) ? `未识别（${Number(value)}）` : '未记录');
+  const worldTypeLabel = source => Number(source?.levelType) === 1 ? '沙盒世界' : Number(source?.levelType) === 3 ? '家园' : Number.isFinite(Number(source?.levelType)) ? `其他世界（${Number(source.levelType)}）` : '世界';
+  const settingDifficultyLabel = source => Number(source?.levelType) === 3 ? '—（家园）' : difficultyLabel(source?.difficulty);
+  function exportInfoLines() {
+    if (!state.map) return [];
+    const map = state.map, source = map.source || {};
+    return [
+      `世界类型：${worldTypeLabel(source)} · 难度：${settingDifficultyLabel(source)} · 图层：${layerLabel(layerKind(state.layerMeta || map))}`,
+      `存档标识：${source.roomId || '未记录'} · 世界标识：${source.complexMapId || '未记录'} · 游戏版本：${source.gameVersion || '未记录'}`,
+      `地图：${num(map.width)} × ${num(map.height)} 格 · 物件：${num(map.entities?.length || 0)} 项 · 采集：${time(map.entityScope?.capturedAt || map.capturedAt)}`,
+    ];
+  }
 
   function localizeMap(map) {
     const observedAt = map.entityScope?.capturedAt || map.capturedAt;
@@ -155,6 +283,8 @@
       entity._label = labelFor(entity);
       if (entity._label === '未识别物件' && description.category === 'boss') entity._label = '未识别首领';
       else if (entity._label === '未识别物件' && description.category === 'creature') entity._label = '未识别生物';
+      const shield = shieldsApi?.infoFor?.(entity.prefab || description.prefab);
+      entity._shield = shield ? { key: shield.key, label: shield.label, badge: shield.badge, color: shield.color } : null;
       entity._position = getPosition(entity);
       entity._category = categoryName(description.category);
       entity._priority = rank(entity);
@@ -179,14 +309,14 @@
   }
   function savePrefs() { writeStored(PREF_KEY, state.prefs); }
   function entityVisible(entity) {
-    return state.selected.has(entity._key) && (!state.query || entity._search.includes(state.query)) && (state.source === 'all' || observation(entity) === state.source);
+    return state.selected.has(entity._key) && (state.source === 'all' || observation(entity) === state.source);
   }
   function visibleEntities() {
     if (!state.map) return [];
     const cache = state.visibleCache;
-    if (!cache || cache.map !== state.map || cache.selected !== state.selected || cache.query !== state.query || cache.source !== state.source) {
+    if (!cache || cache.map !== state.map || cache.selected !== state.selected || cache.source !== state.source) {
       const entities = state.map.entities.filter(entityVisible).sort((a, b) => rank(b) - rank(a) || a._label.localeCompare(b._label, 'zh-CN'));
-      state.visibleCache = { map: state.map, selected: state.selected, query: state.query, source: state.source, entities };
+      state.visibleCache = { map: state.map, selected: state.selected, source: state.source, entities };
       mainRenderer.setEntities(entities); miniRenderer.setEntities(entities);
     }
     return state.visibleCache.entities;
@@ -468,11 +598,16 @@
     if (id === 'sheet-library') { renderArchives(); updateStorageLine(); }
     else if (id === 'sheet-filters') { renderFilters(); renderResults(); }
     else if (id === 'sheet-display') { renderDisplay(); }
+    else if (id === 'sheet-save-info') { renderSaveInfo(); }
+    else if (id === 'sheet-help') { $('help-try-cherry').hidden = !state.map; }
     else if (id === 'sheet-point') { renderPointSheet(); }
   }
   function openSheet(id) {
-    if (id !== 'sheet-library' && !state.map) return;
+    if (id !== 'sheet-library' && id !== 'sheet-help' && !state.map) return;
     if (activeSheet === id) { prepareSheet(id); return; }
+    if (id === 'sheet-help' && activeSheet && activeSheet !== 'sheet-help') helpReturnSheet = activeSheet;
+    else if (id !== 'sheet-help' && activeSheet === 'sheet-help') helpReturnSheet = null;
+    if (activeSheet === 'sheet-library' && id !== 'sheet-library') state.libraryEditing = false;
     if (activeSheet) {
       const old = $(activeSheet);
       old.classList.remove('open'); old.hidden = true; clearTimeout(sheetTimer);
@@ -486,10 +621,66 @@
   function closeSheet() {
     if (!activeSheet) return;
     const el = $(activeSheet);
+    if (activeSheet === 'sheet-library') state.libraryEditing = false;
     activeSheet = null;
     el.classList.remove('open'); $('backdrop').hidden = true;
     clearTimeout(sheetTimer);
     sheetTimer = setTimeout(() => { if (!el.classList.contains('open')) el.hidden = true; }, 280);
+  }
+  function navigateBack() {
+    const modal = $('modal');
+    if (modal?.open) { modal.close(); return true; }
+    if (closeHelpTip(false)) return true;
+    if (state.libraryEditing && activeSheet === 'sheet-library') { state.libraryEditing = false; renderArchives(); return true; }
+    if (activeSheet === 'sheet-help' && helpReturnSheet) { const back = helpReturnSheet; helpReturnSheet = null; openSheet(back); return true; }
+    if (!activeSheet) {
+      if (state.map) { openSheet('sheet-library'); return true; }
+      return false;
+    }
+    if (activeSheet === 'sheet-library' && !state.map) return false;
+    closeSheet();
+    return true;
+  }
+  function positionHelpTip(anchor) {
+    const layer = $('help-tip-layer'), card = $('help-tip-card');
+    if (!layer || layer.hidden) return;
+    const rect = card.getBoundingClientRect(), margin = 12, gap = 10;
+    const at = anchor?.getBoundingClientRect();
+    let left, top;
+    if (at && at.width) {
+      left = at.left + at.width / 2 - rect.width / 2;
+      top = at.bottom + gap;
+      if (top + rect.height > window.innerHeight - margin) top = at.top - gap - rect.height;
+    } else {
+      left = (window.innerWidth - rect.width) / 2;
+      top = (window.innerHeight - rect.height) / 2;
+    }
+    left = Math.min(Math.max(margin, left), window.innerWidth - rect.width - margin);
+    top = Math.min(Math.max(margin, top), window.innerHeight - rect.height - margin);
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
+  }
+  function openHelpTip(key, trigger) {
+    const tip = HELP_TIPS[key];
+    if (!tip) return;
+    helpTipTrigger = trigger || null;
+    $('help-tip-eyebrow').textContent = tip.eyebrow;
+    $('help-tip-title').textContent = tip.title;
+    $('help-tip-copy').innerHTML = tip.copy;
+    $('help-tip-art').innerHTML = tip.art;
+    const layer = $('help-tip-layer');
+    layer.hidden = false;
+    positionHelpTip(trigger);
+    $('help-tip-close').focus({ preventScroll: true });
+  }
+  function closeHelpTip(restoreFocus = true) {
+    const layer = $('help-tip-layer');
+    if (!layer || layer.hidden) return false;
+    layer.hidden = true;
+    const trigger = helpTipTrigger;
+    helpTipTrigger = null;
+    if (restoreFocus) trigger?.focus?.({ preventScroll: true });
+    return true;
   }
   function showModal({ title, text = '', input = false, value = '', confirmLabel = '确定', validate = null }) {
     return new Promise(resolve => {
@@ -554,28 +745,173 @@
     if (!state.archive) return;
     writeStored(LAST_KEY, { archiveId: state.archive.id, layerId: state.layerMeta?.id || null });
   }
+  function normalizeArchiveOrder() {
+    const known = new Set(state.archives.map(archive => archive.id));
+    const order = [];
+    for (const id of state.archiveOrder) if (known.has(id) && !order.includes(id)) order.push(id);
+    for (const archive of state.archives) if (!order.includes(archive.id)) order.push(archive.id);
+    const changed = order.length !== state.archiveOrder.length || order.some((id, index) => id !== state.archiveOrder[index]);
+    state.archiveOrder = order;
+    if (changed) writeStored(ARCHIVE_ORDER_KEY, order);
+    const at = new Map(order.map((id, index) => [id, index]));
+    state.archives.sort((a, b) => (at.get(a.id) ?? 9999) - (at.get(b.id) ?? 9999));
+  }
+  function moveArchiveBefore(id, targetId, after = false) {
+    if (id === targetId) return false;
+    const before = state.archives.map(archive => archive.id);
+    const ids = [...before];
+    const from = ids.indexOf(id);
+    if (from < 0 || !ids.includes(targetId)) return false;
+    ids.splice(from, 1);
+    let at = ids.indexOf(targetId);
+    if (at < 0) return false;
+    if (after) at += 1;
+    ids.splice(at, 0, id);
+    if (ids.join(',') === before.join(',')) return false;
+    const byId = new Map(state.archives.map(archive => [archive.id, archive]));
+    state.archives = ids.map(key => byId.get(key));
+    state.archiveOrder = ids;
+    writeStored(ARCHIVE_ORDER_KEY, ids);
+    renderArchives();
+    return true;
+  }
+  function startArchiveDrag(event, archive, handle, card) {
+    if (!state.libraryEditing || !event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    const list = $('archive-list'), body = list.closest('.sheet-body');
+    const startY = event.clientY;
+    let pointerY = startY, target = null, frame = 0, active = true;
+    card.classList.add('dragging'); handle.classList.add('active');
+    try { handle.setPointerCapture(event.pointerId); } catch {}
+    function update() {
+      frame = 0;
+      if (!active) return;
+      const bounds = body?.getBoundingClientRect();
+      if (bounds) {
+        if (pointerY < bounds.top + 110) body.scrollTop -= 10;
+        else if (pointerY > bounds.bottom - 110) body.scrollTop += 10;
+      }
+      card.style.transform = `translateY(${pointerY - startY}px)`;
+      target = null;
+      list.querySelectorAll('.drop-before,.drop-after').forEach(other => other.classList.remove('drop-before', 'drop-after'));
+      if (Math.abs(pointerY - startY) < 8) return;
+      let best = Infinity;
+      for (const other of list.querySelectorAll('.archive-card')) {
+        if (other === card) continue;
+        const rect = other.getBoundingClientRect(), middle = (rect.top + rect.bottom) / 2;
+        const distance = Math.abs(pointerY - middle);
+        if (distance < best) { best = distance; target = { id: other.dataset.archiveId, after: pointerY > middle }; }
+      }
+      if (target) {
+        const marked = [...list.querySelectorAll('.archive-card')].find(other => other.dataset.archiveId === target.id);
+        marked?.classList.add(target.after ? 'drop-after' : 'drop-before');
+      }
+    }
+    function cleanup() {
+      active = false;
+      if (frame) cancelAnimationFrame(frame);
+      card.style.transform = '';
+      card.classList.remove('dragging'); handle.classList.remove('active');
+      list.querySelectorAll('.drop-before,.drop-after').forEach(other => other.classList.remove('drop-before', 'drop-after'));
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onCancel);
+      try { handle.releasePointerCapture(event.pointerId); } catch {}
+    }
+    function onMove(moveEvent) {
+      if (moveEvent.pointerId !== event.pointerId) return;
+      pointerY = moveEvent.clientY;
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    function onUp(upEvent) {
+      if (upEvent.pointerId !== event.pointerId) return;
+      pointerY = upEvent.clientY;
+      update();
+      const chosen = target;
+      cleanup();
+      if (chosen && moveArchiveBefore(archive.id, chosen.id, chosen.after)) {
+        toast('存档顺序已保存');
+        requestAnimationFrame(() => document.querySelector(`.archive-card[data-archive-id="${archive.id}"] .drag-handle`)?.focus());
+      }
+    }
+    function onCancel(cancelEvent) {
+      if (cancelEvent.pointerId !== event.pointerId) return;
+      cleanup(); renderArchives();
+    }
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onCancel);
+  }
+  function handleArchiveDragKey(event, archive) {
+    if (!state.libraryEditing || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    const ids = [...document.querySelectorAll('#archive-list .archive-card')].map(card => card.dataset.archiveId);
+    const at = ids.indexOf(archive.id), next = at + (event.key === 'ArrowUp' ? -1 : 1);
+    if (next < 0 || next >= ids.length) return;
+    event.preventDefault();
+    if (moveArchiveBefore(archive.id, ids[next], event.key === 'ArrowDown')) {
+      requestAnimationFrame(() => document.querySelector(`.archive-card[data-archive-id="${archive.id}"] .drag-handle`)?.focus());
+    }
+  }
   function renderArchives() {
     const list = $('archive-list');
     list.replaceChildren();
+    const count = $('archive-count');
+    if (count) count.textContent = num(state.archives.length);
+    const editButton = $('library-edit');
+    if (editButton) {
+      editButton.disabled = !state.archives.length;
+      editButton.textContent = state.libraryEditing ? '完成' : '编辑';
+      editButton.setAttribute('aria-pressed', String(state.libraryEditing));
+    }
+    const editHint = $('archive-edit-hint');
+    if (editHint) editHint.hidden = !state.libraryEditing;
+    const orderHint = $('library-order-hint');
+    if (orderHint) orderHint.textContent = state.libraryEditing ? '拖动左侧手柄排序' : '像歌单一样整理';
+    const back = document.querySelector('#sheet-library .sheet-close');
+    if (back) back.hidden = !state.map;
     const query = state.archiveQuery.toLocaleLowerCase();
     const found = state.archives.filter(archive => `${archive.name} ${archive.deviceName || ''}`.toLocaleLowerCase().includes(query));
     if (!found.length) {
       const empty = node('div', 'list-empty');
-    empty.append(node('strong', '', state.archives.length ? '没有匹配的存档' : '还没有本地存档'), node('span', '', state.archives.length ? '换个名称试试。' : '导入存档 JSON / PNG，或扫描本机游戏。'));
+      empty.append(node('strong', '', state.archives.length ? '没有匹配的存档' : '还没有本地存档'), node('span', '', state.archives.length ? '换个名称或清空搜索框试试。' : '点上方「一键读取当前地图」或「导入存档」开始收集。'));
       list.append(empty);
       return;
     }
     for (const archive of found) {
       const card = node('article', 'archive-card');
+      card.dataset.archiveId = archive.id;
       if (state.archive?.id === archive.id) card.classList.add('active');
-      const top = node('div', 'archive-top');
-      const info = node('div');
-      info.append(node('h3', 'archive-name', archive.name), node('p', 'archive-meta', `${archive.deviceName || '本地离线存档'} · ${time(archive.capturedAt, true)} · ${num(archive.entityCount)} 个物件`));
-      top.append(info); card.append(top);
+      if (state.libraryEditing) card.classList.add('editing');
+      const main = node('div', 'archive-main');
+      if (state.libraryEditing) {
+        const handle = node('button', 'drag-handle');
+        handle.type = 'button'; handle.title = '拖动调整顺序；方向键也可移动';
+        handle.setAttribute('aria-label', `拖动排序：${archive.name}`);
+        handle.append(node('span', 'drag-dots', '⋮⋮'));
+        handle.addEventListener('pointerdown', event => startArchiveDrag(event, archive, handle, card));
+        handle.addEventListener('keydown', event => handleArchiveDragKey(event, archive));
+        main.append(handle);
+      }
+      const open = node('button', 'archive-open');
+      open.type = 'button'; open.setAttribute('aria-label', `打开 ${archive.name}`);
+      const cover = node('span', 'archive-cover');
+      cover.setAttribute('aria-hidden', 'true');
+      cover.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>';
+      const info = node('span', 'archive-info');
+      info.append(node('span', 'archive-name', archive.name), node('span', 'archive-meta', `${archive.deviceName || '本地离线存档'} · ${time(archive.capturedAt, true)} · ${num(archive.entityCount)} 个物件`));
+      open.append(cover, info, node('span', 'archive-chevron', '›'));
+      open.addEventListener('click', () => {
+        if (state.libraryEditing) return;
+        const layer = archive.layers.find(item => item.id === state.layerMeta?.id) || archive.layers[0];
+        if (layer) openArchiveLayer(archive, layer);
+      });
+      main.append(open);
+      card.append(main);
       const layers = node('div', 'layer-row');
       for (const layer of archive.layers) {
         const button = node('button', 'layer-chip');
         button.type = 'button';
+        button.disabled = state.libraryEditing;
         if (state.layerMeta?.id === layer.id) button.classList.add('active');
         button.append(document.createTextNode(layerLabel(layer.layer)), node('small', '', `${num(layer.width)}×${num(layer.height)}`));
         button.addEventListener('click', () => openArchiveLayer(archive, layer));
@@ -588,15 +924,17 @@
         layers.append(missing);
       }
       card.append(layers);
-      const actions = node('div', 'archive-actions');
-      const rename = node('button', '', '重命名'); rename.type = 'button';
-      rename.addEventListener('click', () => renameArchive(archive));
-      const exportJson = node('button', '', '导出 JSON'); exportJson.type = 'button';
-      exportJson.addEventListener('click', () => exportArchiveJson(archive));
-      const remove = node('button', 'danger', '删除本机副本'); remove.type = 'button';
-      remove.addEventListener('click', () => deleteArchive(archive));
-      actions.append(rename, exportJson, remove);
-      card.append(actions);
+      if (state.libraryEditing) {
+        const actions = node('div', 'archive-actions');
+        const rename = node('button', '', '重命名'); rename.type = 'button';
+        rename.addEventListener('click', () => renameArchive(archive));
+        const exportJson = node('button', '', '导出 JSON'); exportJson.type = 'button';
+        exportJson.addEventListener('click', () => exportArchiveJson(archive));
+        const remove = node('button', 'danger', '删除本机副本'); remove.type = 'button';
+        remove.addEventListener('click', () => deleteArchive(archive));
+        actions.append(rename, exportJson, remove);
+        card.append(actions);
+      }
       list.append(card);
     }
   }
@@ -610,6 +948,7 @@
       return;
     }
     state.archives = storeLogic.buildArchives(data.metas, data.records);
+    normalizeArchiveOrder();
     if (state.archive) {
       const updated = state.archives.find(archive => archive.id === state.archive.id);
       if (updated) {
@@ -631,7 +970,7 @@
     updateStorageLine();
   }
   async function openArchiveLayer(archive, layer) {
-    state.archive = archive; state.layerMeta = layer;
+    state.archive = archive; state.layerMeta = layer; state.libraryEditing = false;
     rememberLast(); renderArchives(); renderLayerTabs(); closeSheet();
     await openLayer(layer);
   }
@@ -823,7 +1162,10 @@
       const image = iconElement(iconUrl(entity._descriptor.iconName || entity.iconName || entity.prefab));
       if (image) button.append(image);
       const body = node('span', 'result-body');
-      body.append(node('strong', '', entity._label), node('small', '', `X ${coord(entity._position.x)} · Z ${coord(entity._position.z)}`));
+      const title = node('strong', '', entity._label);
+      const shield = shieldBadge(entity);
+      if (shield) title.append(shield);
+      body.append(title, node('small', '', `X ${coord(entity._position.x)} · Z ${coord(entity._position.z)}`));
       button.append(body, node('span', 'origin', originLabel(entity)));
       button.addEventListener('click', () => { focusEntity(entity); closeSheet(); });
       list.append(button);
@@ -891,6 +1233,12 @@
     $('point-kind').textContent = entity ? '物件' : '地图坐标';
     $('point-label').textContent = entity ? entity._label : '所选位置';
     $('point-source').textContent = entity ? `${originLabel(entity)} · ${time(originTime(entity))} · 地图朝向仍待游戏内对照` : '手指点击或双指缩放定位；地图朝向仍待游戏内对照';
+    const shield = entity?._shield, shieldEl = $('point-shield');
+    if (shieldEl) {
+      shieldEl.hidden = !shield;
+      shieldEl.textContent = shield ? `元素盾：${shield.label}（${shield.badge}）` : '';
+      if (shield) shieldEl.style.setProperty('--shield-color', shield.color);
+    }
     $('point-coords').textContent = `X ${coord(state.point.x)}　Z ${coord(state.point.z)}`;
   }
   async function copyPoint() {
@@ -943,6 +1291,55 @@
       $('art-status').textContent = '本地原生地图素材';
     }
   }
+  function renderSaveInfo() {
+    const box = $('save-info-content');
+    box.replaceChildren();
+    if (!state.map || !state.archive) return;
+    const map = state.map, source = map.source || {}, archive = state.archive;
+    const layer = layerLabel(layerKind(state.layerMeta || map));
+    const hero = node('section', 'save-info-hero');
+    hero.append(node('span', 'eyebrow', '当前地图所在存档'), node('h3', 'save-info-name', archive.name));
+    const tags = node('div', 'save-info-tags');
+    tags.append(node('span', 'info-tag mode', worldTypeLabel(source)), node('span', 'info-tag layer', layer), node('span', 'info-tag difficulty', `难度：${settingDifficultyLabel(source)}`));
+    hero.append(tags, node('p', 'hint', `采集于 ${time(map.entityScope?.capturedAt || map.capturedAt)} · 游戏版本 ${source.gameVersion || '未记录'}`));
+    box.append(hero);
+
+    const addSection = (title, rows, note = '') => {
+      const section = node('section', 'save-info-section');
+      section.append(node('h4', '', title));
+      const list = node('dl', 'info-list save-info-list');
+      for (const [label, value] of rows) {
+        const row = node('div');
+        row.append(node('dt', '', label), node('dd', '', value));
+        list.append(row);
+      }
+      section.append(list);
+      if (note) section.append(node('p', 'hint', note));
+      box.append(section);
+    };
+    addSection('存档设置', [
+      ['世界类型', worldTypeLabel(source)],
+      ['当前图层', layer],
+      ['难度', settingDifficultyLabel(source)],
+    ], '当前版本可读取世界类型与难度；资源数量、季节等更细的自定义项暂未采集。');
+    addSection('地图与采集', [
+      ['地图尺寸', `${num(map.width)} × ${num(map.height)} 格`],
+      ['物件数据', `${num(map.entities?.length || 0)} 项`],
+      ['存档标识', source.roomId || '未记录'],
+      ['世界标识', source.complexMapId || '未记录'],
+      ['地形采集', time(map.capturedAt)],
+      ['物件采集', time(map.entityScope?.capturedAt || map.capturedAt)],
+      ['采集方式', source.type === 'runtime-snapshot' ? '游戏内存只读采集' : '导入的本地快照'],
+      ['采集设备', source.deviceName || source.deviceId || '本地快照'],
+    ], '世界标识在再次进入同一个世界后可能变化；存档标识用于关联当前地图。');
+    addSection('本机副本', [
+      ['本机名称', archive.name],
+      ['游戏内名称', archive.gameName || '未记录'],
+      ['此存档图层', `${archive.layers.length} 层 · ${num(archive.entityCount)} 个物件`],
+      ['最近采集', time(archive.capturedAt)],
+      ['导出格式', 'JSON 包 · 含存档信息的 PNG'],
+    ]);
+  }
   async function waitForImages(urls) {
     await Promise.all([...new Set(urls.filter(Boolean))].map(async url => {
       imageFor(url);
@@ -969,7 +1366,7 @@
       const snapshot = {
         map: state.map, archiveName: state.archive.name, layerName: layerLabel(layerKind(state.layerMeta || state.map)),
         selectedTypes: types, visibleEntities: entities,
-        sourceLabel: state.source === 'cached-layout' ? '缓存位置' : '全部来源', query: state.query,
+        sourceLabel: state.source === 'cached-layout' ? '缓存位置' : '全部来源', infoLines: exportInfoLines(),
         capturedAt: state.map.entityScope?.capturedAt || state.map.capturedAt, layers: { ...state.layers },
       };
       if (state.source === 'current-scan') snapshot.sourceLabel = '本次实采';
@@ -1229,6 +1626,7 @@
     const available = serverAvailable || !!nativeBridge;
     $('root-manager-button').hidden = true;
     $('scan-button').hidden = !available; $('empty-scan').hidden = !available;
+    $('import-button').className = available ? 'secondary-btn' : 'primary-btn';
     $('native-scan').hidden = !nativeBridge;
     const scanLabel = nativeBridge ? '一键读取当前地图' : '扫描本机游戏';
     $('scan-button').textContent = scanLabel; $('empty-scan').textContent = scanLabel;
@@ -1363,6 +1761,26 @@
   }
   function bindEvents() {
     $('open-library').addEventListener('click', () => openSheet('sheet-library'));
+    $('open-help').addEventListener('click', () => openSheet('sheet-help'));
+    document.querySelectorAll('[data-help]').forEach(button => button.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      openHelpTip(button.dataset.help, button);
+    }));
+    $('help-tip-close').addEventListener('click', () => closeHelpTip());
+    $('help-tip-done').addEventListener('click', () => closeHelpTip());
+    $('help-tip-layer').addEventListener('click', event => { if (event.target === $('help-tip-layer')) closeHelpTip(); });
+    $('help-tip-more').addEventListener('click', () => { closeHelpTip(false); openSheet('sheet-help'); });
+    window.addEventListener('resize', () => { if (!$('help-tip-layer').hidden) positionHelpTip(helpTipTrigger); });
+    $('help-try-cherry').addEventListener('click', () => {
+      if (!state.map) return;
+      state.query = '樱花树'; state.typesLimit = 80; state.resultsLimit = 60;
+      $('entity-search').value = '樱花树';
+      openSheet('sheet-filters');
+    });
+    $('library-edit').addEventListener('click', () => { state.libraryEditing = !state.libraryEditing; renderArchives(); });
+    $('open-save-info').addEventListener('click', () => openSheet('sheet-save-info'));
+    $('save-info-display').addEventListener('click', () => openSheet('sheet-display'));
+    $('save-info-close').addEventListener('click', closeSheet);
     $('import-button').addEventListener('click', () => $('import-file').click());
     $('empty-import').addEventListener('click', () => $('import-file').click());
     $('import-file').addEventListener('change', event => handleImportFiles(event.target.files));
@@ -1394,7 +1812,7 @@
     $('entity-search').addEventListener('input', event => {
       state.query = event.target.value.trim().toLocaleLowerCase(); state.typesLimit = 80; state.resultsLimit = 60;
       clearTimeout(state.searchTimer);
-      state.searchTimer = setTimeout(() => { renderFilters(); renderResults(); scheduleRender(); scheduleMiniRender(); }, 120);
+      state.searchTimer = setTimeout(renderFilters, 120);
     });
     $('default-types').addEventListener('click', () => resetSelection('default'));
     $('select-all-types').addEventListener('click', () => resetSelection('all'));
@@ -1405,9 +1823,10 @@
       const input = $('layer-' + key);
       if (input) input.addEventListener('change', () => { state.layers[key] = input.checked; scheduleRender(); scheduleMiniRender(); });
     }
-    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeSheet));
+    document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => navigateBack()));
     $('backdrop').addEventListener('click', closeSheet);
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && activeSheet) closeSheet(); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') navigateBack(); });
+    window.__fmvHandleBack = navigateBack;
     $('install-button').addEventListener('click', async () => {
       if (!deferredInstallPrompt) return;
       deferredInstallPrompt.prompt();
@@ -1450,6 +1869,7 @@
     renderSourceFilter();
     applyInstallUi();
     await Promise.allSettled([loadCaptureStatus(), loadArt(), refreshArchives({ autoOpen: true }).catch(error => { toast(errorText(error)); })]);
+    if (!state.map) openSheet('sheet-library');
     renderDisplay();
     registerServiceWorker();
   }

@@ -16,6 +16,7 @@
 <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <link rel="stylesheet" href="/mobile.css">
 <script src="/shared/entity-catalog.js" defer></script>
+<script src="/shared/entity-shields.js" defer></script>
 <script src="/shared/entity-groups.js" defer></script>
 <script src="/shared/map-render-index.js" defer></script>
 <script src="/shared/map-renderer.js" defer></script>
@@ -26,19 +27,23 @@
 <body>
 <div class="app" id="app">
   <header class="topbar" id="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>v0.6.0</small></span></div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>v0.6.1</small></span></div>
     <div class="top-actions">
       <span class="net-badge" id="net-badge" hidden>离线</span>
       <button class="icon-btn" id="native-scan" type="button" hidden>读取</button>
       <button class="icon-btn" id="system-pip" type="button" hidden>悬浮</button>
       <button class="icon-btn" id="mini-toggle" type="button" aria-label="打开小窗" aria-pressed="false" hidden>小窗</button>
-      <button class="icon-btn" id="open-library" type="button" aria-label="打开存档列表">存档</button>
+      <button class="icon-btn" id="open-library" type="button" aria-label="返回存档列表">← 存档</button>
     </div>
   </header>
 
   <main class="map-shell" id="map-shell">
     <div class="map-head" id="map-head" hidden>
-      <div class="map-title" id="map-title"></div>
+      <div class="map-title-row">
+        <div class="map-title" id="map-title"></div>
+        <button class="map-info-button" id="open-save-info" type="button">ⓘ 存档信息</button>
+        <button class="help-dot map-help-dot" type="button" data-help="map" aria-label="地图操作教程">?</button>
+      </div>
       <div class="layer-tabs" id="layer-tabs" role="tablist" aria-label="地图图层"></div>
     </div>
     <div class="map-stage" id="map-stage">
@@ -73,11 +78,11 @@
         <button class="text-btn" id="copy-coord" type="button">复制坐标</button>
       </div>
       <nav class="dock" aria-label="地图工具">
-        <button class="dock-btn" id="open-filters" type="button">筛选</button>
-        <button class="dock-btn" id="open-display" type="button">图层</button>
+        <button class="dock-btn" id="open-filters" type="button"><span class="dock-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6 8v6l-4-2v-4Z"/></svg></span>筛选</button>
+        <button class="dock-btn" id="open-display" type="button"><span class="dock-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></span>图层</button>
         <span class="dock-gap"></span>
         <button class="dock-btn square" id="zoom-out" type="button" aria-label="缩小">−</button>
-        <button class="dock-btn" id="fit-map" type="button">适应</button>
+        <button class="dock-btn" id="fit-map" type="button"><span class="dock-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></span>适应</button>
         <button class="dock-btn square" id="zoom-in" type="button" aria-label="放大">+</button>
       </nav>
     </div>
@@ -86,39 +91,63 @@
 
 <div class="backdrop" id="backdrop" hidden></div>
 
-<section class="sheet" id="sheet-library" role="dialog" aria-modal="true" aria-labelledby="library-title" hidden>
-  <div class="sheet-handle" aria-hidden="true"></div>
-  <header class="sheet-head">
-    <h2 id="library-title">本地存档</h2>
-    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
-  </header>
-  <div class="sheet-body">
-    <div class="library-actions">
-<button class="primary-btn" id="import-button" type="button">导入存档</button>
-      <button class="secondary-btn" id="scan-button" type="button" hidden>扫描本机游戏</button>
+<section class="sheet library-page" id="sheet-library" role="dialog" aria-modal="true" aria-labelledby="library-title" hidden>
+  <header class="sheet-head library-head">
+    <button class="icon-btn sheet-close library-back" type="button" data-close aria-label="返回地图">←</button>
+    <div class="library-heading">
+      <span class="eyebrow">荒野图志</span>
+      <h2 id="library-title">我的地图</h2>
     </div>
-    <p class="hint" id="capture-hint" hidden></p>
-    <button class="secondary-btn" id="root-manager-button" type="button" hidden>打开 KernelSU 授权</button>
-    <button class="secondary-btn" id="native-settings-button" type="button" hidden>采集结构设置</button>
-    <button class="secondary-btn" id="install-button" type="button" hidden>安装到主屏幕</button>
-    <p class="hint" id="install-hint" hidden></p>
-    <div class="notice" id="library-notice" role="status" hidden></div>
-    <label class="search"><span aria-hidden="true">⌕</span><input id="archive-search" type="search" placeholder="搜索存档名称" autocomplete="off"></label>
+    <button class="text-btn library-help-btn" id="open-help" type="button" aria-label="打开使用帮助">帮助</button>
+    <button class="help-dot" type="button" data-help="order" aria-label="存档编辑与排序教程">?</button>
+    <button class="text-btn library-edit-btn" id="library-edit" type="button">编辑</button>
+  </header>
+  <div class="sheet-body library-body">
+    <section class="library-hero" aria-label="本机采集与导入">
+      <button class="help-dot hero-help-dot" type="button" data-help="read" aria-label="读取与导入教程">?</button>
+      <div class="library-hero-copy">
+        <span class="eyebrow">开始</span>
+        <h3>把当前世界收进地图集</h3>
+        <p>读取本机游戏当前世界，或导入桌面版保存的地图；再用「筛选」查找樱花树、首领、陷洞等物件。第一次使用点右上角「帮助」，里面有完整用法和技巧。</p>
+      </div>
+      <div class="library-actions">
+        <button class="primary-btn" id="scan-button" type="button" hidden>一键读取当前地图</button>
+        <button class="secondary-btn" id="import-button" type="button">导入存档</button>
+      </div>
+      <p class="hint" id="capture-hint" hidden></p>
+      <div class="library-tools">
+        <button class="text-btn" id="root-manager-button" type="button" hidden>打开 KernelSU 授权</button>
+        <button class="text-btn" id="native-settings-button" type="button" hidden>采集结构设置</button>
+        <button class="text-btn" id="install-button" type="button" hidden>安装到主屏幕</button>
+      </div>
+      <p class="hint" id="install-hint" hidden></p>
+      <div class="notice" id="library-notice" role="status" hidden></div>
+    </section>
+    <div class="library-list-head">
+      <div>
+        <span class="eyebrow">存档歌单</span>
+        <h3>我的存档 <span class="library-count" id="archive-count">0</span></h3>
+      </div>
+      <span class="library-order-hint">像歌单一样整理</span>
+    </div>
+    <label class="search library-search"><span aria-hidden="true">⌕</span><input id="archive-search" type="search" placeholder="搜索存档名称" autocomplete="off" aria-label="搜索存档名称"></label>
+    <p class="archive-edit-hint" id="archive-edit-hint" hidden>拖动左侧手柄调整顺序；也可以在这里重命名、导出或删除本机副本。</p>
     <div class="archive-list" id="archive-list"></div>
     <p class="storage-line" id="storage-line"></p>
-<p class="hint">桌面版存档菜单 →「导出到手机（JSON）」或「导出 PNG」，再从这里导入。数据仅保存在本机，不会上传。</p>
+    <p class="hint">桌面版存档菜单 →「导出到手机（JSON）」或「导出 PNG」，再从这里导入。数据仅保存在本机，不会上传。</p>
   </div>
 </section>
 
 <section class="sheet sheet-tall" id="sheet-filters" role="dialog" aria-modal="true" aria-labelledby="filters-title" hidden>
   <div class="sheet-handle" aria-hidden="true"></div>
   <header class="sheet-head">
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="返回地图">←</button>
     <h2 id="filters-title">显示物件 <span class="count" id="visible-count">0</span></h2>
-    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
+    <button class="help-dot sheet-help-dot" type="button" data-help="filter" aria-label="筛选操作教程">?</button>
   </header>
   <div class="sheet-body">
-    <label class="search"><span aria-hidden="true">⌕</span><input id="entity-search" type="search" placeholder="搜索物件或类型" autocomplete="off"></label>
-    <p class="hint filter-hint">默认只显示首领、可疑的大理石与基座；其他类型可按需勾选。</p>
+    <label class="search"><span aria-hidden="true">⌕</span><input id="entity-search" type="search" placeholder="搜索物件类型" autocomplete="off" aria-label="搜索物件类型"></label>
+    <p class="hint filter-hint">搜索只查找物件类型，不会隐藏地图上已选的其他标记。默认显示首领、可疑的大理石与基座、绚丽之门、龙蝇刷新点和陷洞类入口。</p>
     <div class="chip-row" id="category-chips"></div>
     <div class="quick-row">
       <button class="text-btn" id="default-types" type="button">恢复默认</button>
@@ -140,8 +169,9 @@
 <section class="sheet sheet-tall" id="sheet-display" role="dialog" aria-modal="true" aria-labelledby="display-title" hidden>
   <div class="sheet-handle" aria-hidden="true"></div>
   <header class="sheet-head">
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="返回地图">←</button>
     <h2 id="display-title">地图显示与导出</h2>
-    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
+    <button class="help-dot sheet-help-dot" type="button" data-help="export" aria-label="图层与导出教程">?</button>
   </header>
   <div class="sheet-body">
     <div class="toggle-grid">
@@ -152,7 +182,7 @@
       <label><input id="layer-grid" type="checkbox"> 坐标网格</label>
     </div>
 <button class="primary-btn wide" id="export-png" type="button" disabled>导出当前图层 PNG（含存档）</button>
-<p class="hint">导出包含当前勾选、搜索、来源筛选和中文图例的完整当前图层，PNG 内嵌本存档 JSON；导入时选该 PNG 或 JSON 都可以。手机端按每格约 6 像素生成，不受当前缩放影响。</p>
+<p class="hint">导出包含当前勾选、来源筛选、元素盾、存档信息和中文图例的完整当前图层，PNG 内嵌本存档 JSON；导入时选该 PNG 或 JSON 都可以。手机端按每格约 6 像素生成，不受当前缩放影响。</p>
     <p class="hint">小窗是应用内悬浮窗：可拖动、可调整大小，打开筛选列表时仍能看见地图。浏览器切到游戏后会被系统暂停，网页无法覆盖在游戏上方。</p>
     <section>
       <h3>地图信息</h3>
@@ -166,16 +196,127 @@
   </div>
 </section>
 
-<section class="sheet" id="sheet-point" role="dialog" aria-modal="true" aria-labelledby="point-title" hidden>
+<section class="sheet sheet-page" id="sheet-save-info" role="dialog" aria-modal="true" aria-labelledby="save-info-title" hidden>
+  <header class="sheet-head">
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="返回地图">←</button>
+    <h2 id="save-info-title">存档信息</h2>
+    <span class="sheet-head-spacer" aria-hidden="true"></span>
+  </header>
+  <div class="sheet-body save-info-body">
+    <div id="save-info-content"></div>
+    <div class="save-info-actions">
+      <button class="secondary-btn" id="save-info-display" type="button">图层与导出</button>
+      <button class="primary-btn" id="save-info-close" type="button">返回地图</button>
+    </div>
+  </div>
+</section>
+
+<section class="sheet sheet-page" id="sheet-help" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <header class="sheet-head">
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="返回我的地图">←</button>
+    <h2 id="help-title">使用帮助</h2>
+    <span class="sheet-head-spacer" aria-hidden="true"></span>
+  </header>
+  <div class="sheet-body help-body">
+    <section class="help-hero">
+      <span class="eyebrow">第一次用？从这里开始</span>
+      <h3>荒野图志使用指南</h3>
+      <p>这是一个本机地图查看工具：把游戏里正在游玩的世界，或者桌面版导出的存档，变成一张可以放大、筛选和导出的地图。只读取地图和物件信息，不会修改游戏文件或存档。</p>
+      <div class="help-quick">
+        <span><b>1</b>读取或导入</span>
+        <span><b>2</b>筛选想看的东西</span>
+        <span><b>3</b>导出地图</span>
+      </div>
+    </section>
+
+    <section class="help-section">
+      <h3><span class="help-num">1</span>开始使用：读取或导入</h3>
+      <div class="help-grid">
+        <div class="help-card"><span class="help-icon">读</span><h4>一键读取当前地图</h4><p>先在游戏里进入目标世界并等它加载完。回到荒野图志，在「我的地图」点「一键读取当前地图」。读取时不要退出游戏或切换世界。</p></div>
+        <div class="help-card"><span class="help-icon">导</span><h4>导入存档</h4><p>桌面版存档菜单里选择「导出到手机（JSON）」或「导出 PNG」，再在手机上点「导入存档」选择文件。导入和查看不需要 Root。</p></div>
+      </div>
+      <p class="help-tip">读取需要 Root 权限。MuMu 安卓 15 使用 KernelSU：需要先去 <b>KernelSU → 超级用户 → 荒野图志</b> 开启「超级用户」；「我的地图」里也会出现「打开 KernelSU 授权」按钮。</p>
+    </section>
+
+    <section class="help-section">
+      <h3><span class="help-num">2</span>看懂地图：移动、缩放、点选</h3>
+      <ul class="help-list">
+        <li><b>移动：</b>单指拖动地图；电脑版也可以按住鼠标拖动。</li>
+        <li><b>放大 / 缩小：</b>双指捏合；或点右下角的 <span class="help-key">−</span> / <span class="help-key">+</span>；<span class="help-key">适应</span> 回到全图。电脑版还可以用鼠标滚轮。</li>
+        <li><b>切换图层：</b>地图上方可切「主世界」「家园」「地下」；没有读取过的图层会显示「未采集」。</li>
+        <li><b>看坐标 / 物件：</b>点地图上的图标或空地，会显示名称和坐标，可点「复制坐标」。</li>
+        <li><b>小窗 / 悬浮：</b>「小窗」可在地图上浮一个可拖动的地图窗；Android APK 的「悬浮」是系统画中画，可以叠在游戏上。</li>
+      </ul>
+    </section>
+
+    <section class="help-section">
+      <h3><span class="help-num">3</span>筛选：地图上只看你关心的东西</h3>
+      <p>点底部 <span class="help-key">筛选</span> 打开「显示物件」：</p>
+      <ol class="help-list">
+        <li><b>搜索类型：</b>在搜索框输入名称，例如「樱花树」「龙蝇」「陷洞」。<strong>搜索只会查找类型，不会把地图上已经勾选的其他标记藏起来</strong>，所以不用删掉搜索词再继续勾。</li>
+        <li><b>勾选：</b>点复选框显示该类标记；已选类型始终排在最前面。再点一次就隐藏。</li>
+        <li><b>分类和批量：</b>分类标签（首领 / 首领刷新点 / 可疑大理石 / 大理石基座 / 生物 / 生物刷新点 / 常见物资 / 传送与洞穴 / 特殊地标 / 其他）可以整类开关；下方还有「恢复默认 / 全选 / 清空」。</li>
+        <li><b>来源：</b>「本次实采」是扫描时游戏已加载的对象；「缓存位置」是预置或缓存中的位置，不代表现在仍存在或存活。默认查看全部来源。</li>
+        <li><b>定位：</b>点下方「已选物件」里的任意一项，地图会居中并显示坐标。</li>
+      </ol>
+      <p class="help-tip">筛选列表本身也是这张地图的「物件清单」：搜一下就能知道这份当前层地图有没有你找的类型。它来自本次采集的快照，远处缓存或未加载的部分可能不完整，请以游戏内为准。</p>
+    </section>
+
+    <section class="help-section help-cherry">
+      <span class="eyebrow">实用技巧</span>
+      <h3>用筛选找樱花树 / 樱花地皮</h3>
+      <p>想找樱花树，可以直接用类型搜索。这个办法也能帮你判断这张图有没有樱花地皮：</p>
+      <ol class="help-list">
+        <li>进入地图后点 <span class="help-key">筛选</span>，在搜索框输入 <b>「樱花」</b> 或 <b>「樱花树」</b>。</li>
+        <li>如果有结果，会被列出来：可能有两个同名的 <b>「樱花树」</b>（不同类目：特殊地标 / 资源），都勾上更稳妥；也可以再看看 <b>「樱花地面」</b>。</li>
+        <li>如果完全没有 <b>「樱花树」</b> 或 <b>「樱花地面」</b> 的条目，说明这次采到的当前地图层里没有记录这类物件，通常可以判断这张图没有樱花地皮。</li>
+      </ol>
+      <p class="help-tip">这是基于当前层已采集数据的判断。想更确定：切换到其他图层看看，或回到游戏里重新读取一次；实际位置仍以游戏内为准。</p>
+      <button class="secondary-btn help-try" id="help-try-cherry" type="button">在筛选里搜索「樱花树」→</button>
+    </section>
+
+    <section class="help-section">
+      <h3><span class="help-num">4</span>元素盾、存档信息与导出</h3>
+      <ul class="help-list">
+        <li><b>元素盾：</b>地图标签、结果列表和点选详情里的「火盾 / 冰盾 / 雷盾 / 植物盾 / 光盾 / 暗影盾」来自游戏数据；只标在确实带元素盾的困难 / 噩梦等 Boss 或精英怪变体上，普通变体不标。</li>
+        <li><b>存档信息：</b>地图上方点「ⓘ 存档信息」，可看世界类型、当前图层、难度、游戏版本、地图 / 存档标识、尺寸、物件数、采集时间和设备等。</li>
+        <li><b>导出：</b>「图层」页可导出当前图层的 PNG（带存档信息、元素盾和中文图例，并内嵌整套存档 JSON，可再次导入）。</li>
+      </ul>
+    </section>
+
+    <section class="help-section">
+      <h3><span class="help-num">5</span>整理存档：像歌单一样排顺序</h3>
+      <ul class="help-list">
+        <li>在「我的地图」点任意存档或图层按钮打开地图。</li>
+        <li>点右上角 <span class="help-key">编辑</span> 后，可拖动每条存档左侧手柄调整顺序（也可用方向键）；顺序会保存在本机。</li>
+        <li>编辑状态下可重命名、导出 JSON 或删除本机副本。改名只改本机显示名；删除也不会动游戏存档。</li>
+        <li>左上角 <span class="help-key">←</span> 或 Android 系统返回键会回到上一页；在「我的地图」再返回就会回到地图。</li>
+      </ul>
+    </section>
+
+    <section class="help-section">
+      <h3><span class="help-num">6</span>常见问题</h3>
+      <details class="help-faq"><summary>读取失败或提示未授权？</summary><p>确认游戏已经进入目标世界并加载完成；确认模拟器已开启 Root。MuMu 安卓 15 要在 KernelSU → 超级用户 → 荒野图志手动开启「超级用户」，再回应用点读取。</p></details>
+      <details class="help-faq"><summary>为什么筛选里搜不到某个东西？</summary><p>筛选列表只显示当前地图层实际采集到的类型，不是所有游戏物件的目录。请切到对应图层、重新读取，或确认拼写；如果确实没有，说明本次数据里没有它。</p></details>
+      <details class="help-faq"><summary>为什么地图上有东西没显示？</summary><p>默认只显示首领、可疑大理石与基座、绚丽之门、龙蝇刷新点和陷洞类地下入口。其他类型要在筛选里勾选；部分缓存 / 刷新点只表示位置线索，不代表当前存在。</p></details>
+      <details class="help-faq"><summary>数据保存在哪里？</summary><p>安卓独立版保存在应用内部，PWA 保存在浏览器 IndexedDB，均在当前设备，不会自动上传或同步。换设备请用「导出 / 导入」。</p></details>
+    </section>
+
+    <p class="help-footer">荒野图志 · 本地只读地图工具 · 不修改游戏文件或存档</p>
+  </div>
+</section>
+
+<section class="sheet sheet-compact" id="sheet-point" role="dialog" aria-modal="true" aria-labelledby="point-title" hidden>
   <div class="sheet-handle" aria-hidden="true"></div>
   <header class="sheet-head">
+    <button class="icon-btn sheet-close" type="button" data-close aria-label="返回地图">←</button>
     <h2 id="point-title">所选位置</h2>
-    <button class="icon-btn sheet-close" type="button" data-close aria-label="关闭">×</button>
   </header>
   <div class="sheet-body point-body">
     <span class="eyebrow" id="point-kind">物件</span>
     <strong class="point-name" id="point-label">—</strong>
     <p class="hint" id="point-source"></p>
+    <p class="point-shield" id="point-shield" hidden></p>
     <p class="point-coords" id="point-coords">X —　Z —</p>
     <button class="primary-btn" id="copy-point" type="button">复制坐标</button>
   </div>
@@ -191,6 +332,20 @@
   </div>
   <canvas id="mini-canvas" aria-label="小窗地图，可拖动和双指缩放"></canvas>
   <div class="mini-resize" id="mini-resize" aria-hidden="true"></div>
+</div>
+
+<div class="help-tip-layer" id="help-tip-layer" hidden>
+  <div class="help-tip-card" id="help-tip-card" role="dialog" aria-modal="true" aria-labelledby="help-tip-title" aria-describedby="help-tip-copy">
+    <button class="help-tip-close" id="help-tip-close" type="button" aria-label="关闭教程">×</button>
+    <div class="help-tip-art" id="help-tip-art" aria-hidden="true"></div>
+    <span class="eyebrow" id="help-tip-eyebrow">操作小教程</span>
+    <h3 id="help-tip-title"></h3>
+    <div class="help-tip-copy" id="help-tip-copy"></div>
+    <div class="help-tip-actions">
+      <button class="text-btn" id="help-tip-more" type="button">查看完整帮助 →</button>
+      <button class="primary-btn" id="help-tip-done" type="button">知道了</button>
+    </div>
+  </div>
 </div>
 
 <dialog class="modal" id="modal">

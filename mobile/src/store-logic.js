@@ -52,6 +52,8 @@
       deviceName: map.source?.deviceName || '',
       roomId: map.source?.roomId ?? null,
       levelType: map.source?.levelType ?? null,
+      difficulty: map.source?.difficulty ?? null,
+      curPlayModel: map.source?.curPlayModel ?? null,
       inDSTCave: typeof map.source?.inDSTCave === 'boolean' ? map.source.inDSTCave : null,
       gameArchiveName: map.source?.gameArchiveName || null,
       archiveNameSource: map.source?.archiveNameSource || null,

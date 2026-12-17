@@ -1,6 +1,6 @@
 {
   "name": "fullmapvision",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "荒野图志桌面端与本地采集服务",
   "scripts": {
