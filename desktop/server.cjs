@@ -129,7 +129,7 @@ function createApp(options = {}) {
           let catalog = [];
           const diagnostics = [];
           try { catalog = await maps.listMaps(); } catch (e) { diagnostics.push(e.message); }
-      return json(res, 200, { app: APP, version: '0.6.1', ready: catalog.length > 0, templateCount: catalog.length, resourceSource, diagnostics, ...(maps.getStatus ? { catalog: maps.getStatus() } : {}) });
+      return json(res, 200, { app: APP, version: '0.6.2', ready: catalog.length > 0, templateCount: catalog.length, resourceSource, diagnostics, ...(maps.getStatus ? { catalog: maps.getStatus() } : {}) });
         }
         if (pathname === '/api/devices' || pathname === '/api/rescan') return json(res, 200, snapshots.decorateDevices(await scan(pathname === '/api/rescan')));
         if (pathname === '/api/snapshots') return json(res, 200, {worlds:snapshots.listSnapshots()});

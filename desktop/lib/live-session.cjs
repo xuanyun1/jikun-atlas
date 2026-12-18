@@ -7,7 +7,7 @@ const {createReader}=require('./live-memory.cjs');
 const run=promisify(execFile);
 // The current build exposes two libil2cpp.so mappings; capture only the 109.9 MB
 // data segment. Keep this in sync with mobile/config.json's expectedSegmentSize.
-const expectedSegmentSize=109932544;
+const expectedSegmentSize=109940736;
 const waiting=(message,code='WORLD_NOT_READY')=>Object.assign(Error(message),{code});
 async function createSession({adbPath,serial}) {
   const invoke=async(args,maxBuffer=1024*1024)=>run(adbPath,['-s',serial,...args],{encoding:'buffer',windowsHide:true,timeout:10000,maxBuffer});
@@ -27,8 +27,9 @@ async function createSession({adbPath,serial}) {
   const base=BigInt(candidates[0].startHex);
   const ptr=async a=>(await reader.read(a,8)).readBigUInt64LE();
   let statics=0n,lastError=null;
-  // 0x7411ba8 is the 2026-12-15 hotfix layout; 0x7412ad8 is retained for older installs.
-  for(const rva of [0x7411ba8n,0x7412ad8n]){
+  // 0x7415240 / 0x6f2cc90 are GameApp object slots in the 2026-12-18 hotfix layout.
+  // 0x7411ba8 / 0x7412ad8 are retained for the previous 1.30.1.0 hotfix builds.
+  for(const rva of [0x7415240n,0x6f2cc90n,0x7411ba8n,0x7412ad8n]){
     try{
       const got=await ptr(base+rva);if(!got){lastError=waiting('等待游戏初始化');continue;}
       const klass=await ptr(got);if(!klass){lastError=waiting('等待游戏初始化');continue;}

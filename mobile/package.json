@@ -1,6 +1,6 @@
 {
   "name": "fullmapvision-mobile",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "荒野图志手机版 PWA 与本机采集桥",
   "scripts": {

@@ -154,7 +154,7 @@ final class NativeCapture {
     }
 
     private static long findStatics(int pid, long base, CaptureProfile profile) throws CaptureError {
-        long[] candidates = {profile.gameAppRva, 0x7411ba8L, 0x7412ad8L};
+        long[] candidates = {profile.gameAppRva, 0x7415240L, 0x6f2cc90L, 0x7411ba8L, 0x7412ad8L};
         CaptureError first = null;
         for (int at = 0; at < candidates.length; at++) {
             long rva = candidates[at];
@@ -489,7 +489,7 @@ final class NativeCapture {
     }
 
     private static void captureWorldPrefabs(int pid, long base, CaptureProfile profile, ObjectsResult objects) throws Exception {
-        long[] rvas = {profile.worldPrefabManagerRva, 0x73a2aa0L, 0x73a39d0L};
+        long[] rvas = {profile.worldPrefabManagerRva, 0x73a6100L, 0x6f322f8L, 0x73a2aa0L, 0x73a39d0L};
         long manager = 0;
         boolean typeMatched = false;
         CaptureError firstError = null;

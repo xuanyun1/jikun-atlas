@@ -8,13 +8,13 @@
     "profile": "default",
     "profiles": {
       "default": {
-        "label": "桌面版 1.30.1.0 最新热更已分析结构",
+        "label": "桌面版 1.30.1.0（资源 0.0.1.471）已分析结构",
         "libraryName": "libil2cpp.so",
-        "gameAppRva": "0x7411ba8",
-        "worldPrefabManagerRva": "0x73a2aa0",
-        "expectedSegmentSize": 109932544,
+        "gameAppRva": "0x7415240",
+        "worldPrefabManagerRva": "0x73a6100",
+        "expectedSegmentSize": 109940736,
         "verified": true,
-        "note": "GameApp/WorldPrefabManager 偏移来自 2026-12-15 游戏热更后的 1.30.1.0 结构；应用内仍保留旧版 0x7412ad8/0x73a39d0 回退。手机版只读采集地形与全局物件标记。"
+        "note": "GameApp/WorldPrefabManager 偏移来自 2026-12-18 资源 0.0.1.471 热更后的 1.30.1.0 结构；桌面版保留旧版地址回退。手机版只读采集地形与全局物件标记。"
       }
     }
   }
