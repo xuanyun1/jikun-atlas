@@ -5,7 +5,7 @@ const groupsApi=window.MapEntityGroups;
 const shieldsApi=window.MapEntityShields||null;
 const defaults=new Set(['sculpture_knighthead','sculpture_bishophead','sculpture_rooknose','sculpture_knight','sculpture_bishop','sculpture_rook','sculpture_knightbody','sculpture_bishopbody','sculpture_rookbody']);
 let saved;try{saved=JSON.parse(localStorage.getItem('fullmapvision.selection.v3')||'null');}catch{}
-const state={archives:[],archive:null,map:null,layer:null,archiveQuery:'',query:'',source:'all',selected:new Set(),types:[],prefs:prefs(saved),art:null,terrain:null,overview:null,images:new Map(),icons:new Map(),chunks:new Map(),regions:[],view:{x:0,y:0,scale:1,fitScale:1},width:0,height:0,dpr:1,frame:0,point:null,drag:null,busy:false,request:0,limit:60,layers:{textures:true,labels:true,regions:true,routes:true,grid:false},dialog:null,menu:null};
+const state={archives:[],archive:null,map:null,layer:null,archiveQuery:'',query:'',source:'all',selected:new Set(),types:[],prefs:prefs(saved),art:null,terrain:null,overview:null,images:new Map(),icons:new Map(),chunks:new Map(),regions:[],view:{x:0,y:0,scale:1,fitScale:1},width:0,height:0,dpr:1,frame:0,point:null,drag:null,busy:false,request:0,limit:60,layers:{textures:true,labels:true,regions:true,routes:true,grid:false},dialog:null,menu:null,archiveEditing:false,archiveOrder:(()=>{try{const value=JSON.parse(localStorage.getItem('fullmapvision.desktop.archiveOrder.v1')||'[]');return Array.isArray(value)?value.filter(id=>typeof id==='string').slice(0,1000):[];}catch{return[];}})()};
 const renderer=window.MapRenderer.create({imageFor,iconUrl,onReady:scheduleRender});
 let visibleCache=null,groundCache=new Map(),exportBusy=false;
 const n=v=>Number.isFinite(Number(v))?Number(v):0,num=v=>n(v).toLocaleString('zh-CN'),coord=v=>(Math.round(n(v)*10)/10).toFixed(1).replace(/\.0$/,'');
@@ -35,12 +35,89 @@ function typeEnabled(t){return groupsApi.enabled(t,state.prefs);}
 function applyPrefs(){state.selected=new Set(state.types.filter(typeEnabled).map(t=>t.key));}
 let toastTimer;function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200);$('live-status').textContent=text;}
 async function api(url,options={}){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),options.timeout||180000);try{const response=await fetch(url,{...options,signal:ctl.signal,headers:{Accept:'application/json',...options.headers}});let data;try{data=await response.json();}catch{throw Error('本地服务返回异常，请重新启动地图工具。');}if(!response.ok)throw Error(data.message||'操作未完成，请稍后重试。');return data;}catch(e){if(e.name==='AbortError')throw Error('读取时间较长，请稍后重试。');if(e instanceof TypeError)throw Error('无法连接本地服务，请先启动地图工具。');throw e;}finally{clearTimeout(timer);}}
+function saveArchiveOrder(){try{localStorage.setItem('fullmapvision.desktop.archiveOrder.v1',JSON.stringify(state.archiveOrder));}catch{}}
+function normalizeArchiveOrder(){
+  const known=new Set(state.archives.map(archive=>archive.id)),order=[];
+  for(const id of state.archiveOrder)if(known.has(id)&&!order.includes(id))order.push(id);
+  for(const archive of state.archives)if(!order.includes(archive.id))order.push(archive.id);
+  const changed=order.length!==state.archiveOrder.length||order.some((id,index)=>id!==state.archiveOrder[index]);
+  state.archiveOrder=order;if(changed)saveArchiveOrder();
+  const at=new Map(order.map((id,index)=>[id,index]));
+  state.archives.sort((a,b)=>(at.get(a.id)??9999)-(at.get(b.id)??9999));
+}
+function moveArchiveBefore(id,targetId,after=false){
+  if(id===targetId)return false;
+  const before=state.archives.map(archive=>archive.id),ids=[...before],from=ids.indexOf(id);
+  if(from<0||!ids.includes(targetId))return false;
+  ids.splice(from,1);let at=ids.indexOf(targetId);if(at<0)return false;if(after)at++;
+  ids.splice(at,0,id);if(ids.join(',')===before.join(','))return false;
+  const byId=new Map(state.archives.map(archive=>[archive.id,archive]));
+  state.archives=ids.map(key=>byId.get(key));state.archiveOrder=ids;saveArchiveOrder();renderArchives();return true;
+}
+function startArchiveDrag(event,archive,handle,card){
+  if(!state.archiveEditing||!event.isPrimary||(event.pointerType==='mouse'&&event.button!==0))return;
+  event.preventDefault();
+  const list=$('archive-list'),startY=event.clientY;
+  let pointerY=startY,target=null,frame=0,active=true;
+  card.classList.add('dragging');handle.classList.add('active');
+  try{handle.setPointerCapture(event.pointerId);}catch{}
+  function update(){
+    frame=0;if(!active)return;
+    const bounds=list.getBoundingClientRect();
+    if(pointerY<bounds.top+58)list.scrollTop-=10;else if(pointerY>bounds.bottom-58)list.scrollTop+=10;
+    card.style.transform=`translateY(${pointerY-startY}px)`;target=null;
+    list.querySelectorAll('.drop-before,.drop-after').forEach(other=>other.classList.remove('drop-before','drop-after'));
+    if(Math.abs(pointerY-startY)<8)return;
+    let best=Infinity;
+    for(const other of list.querySelectorAll('.archive-card')){
+      if(other===card)continue;const rect=other.getBoundingClientRect(),middle=(rect.top+rect.bottom)/2,distance=Math.abs(pointerY-middle);
+      if(distance<best){best=distance;target={id:other.dataset.archiveId,after:pointerY>middle};}
+    }
+    if(target){const marked=[...list.querySelectorAll('.archive-card')].find(other=>other.dataset.archiveId===target.id);marked?.classList.add(target.after?'drop-after':'drop-before');}
+  }
+  function cleanup(){
+    active=false;if(frame)cancelAnimationFrame(frame);card.style.transform='';card.classList.remove('dragging');handle.classList.remove('active');
+    list.querySelectorAll('.drop-before,.drop-after').forEach(other=>other.classList.remove('drop-before','drop-after'));
+    handle.removeEventListener('pointermove',onMove);handle.removeEventListener('pointerup',onUp);handle.removeEventListener('pointercancel',onCancel);
+    try{handle.releasePointerCapture(event.pointerId);}catch{}
+  }
+  function onMove(moveEvent){if(moveEvent.pointerId!==event.pointerId)return;pointerY=moveEvent.clientY;if(!frame)frame=requestAnimationFrame(update);}
+  function onUp(upEvent){if(upEvent.pointerId!==event.pointerId)return;pointerY=upEvent.clientY;update();const chosen=target;cleanup();if(chosen&&moveArchiveBefore(archive.id,chosen.id,chosen.after)){toast('存档顺序已保存');requestAnimationFrame(()=>document.querySelector(`.archive-card[data-archive-id="${archive.id}"] .drag-handle`)?.focus());}}
+  function onCancel(cancelEvent){if(cancelEvent.pointerId!==event.pointerId)return;cleanup();renderArchives();}
+  handle.addEventListener('pointermove',onMove);handle.addEventListener('pointerup',onUp);handle.addEventListener('pointercancel',onCancel);
+}
+function handleArchiveDragKey(event,archive){
+  if(!state.archiveEditing||(event.key!=='ArrowUp'&&event.key!=='ArrowDown'))return;
+  const ids=[...document.querySelectorAll('#archive-list .archive-card')].map(card=>card.dataset.archiveId),at=ids.indexOf(archive.id),next=at+(event.key==='ArrowUp'?-1:1);
+  if(next<0||next>=ids.length)return;event.preventDefault();
+  if(moveArchiveBefore(archive.id,ids[next],event.key==='ArrowDown'))requestAnimationFrame(()=>document.querySelector(`.archive-card[data-archive-id="${archive.id}"] .drag-handle`)?.focus());
+}
 const errorText=e=>/[\u3400-\u9fff]/.test(e.message||'')?e.message:'操作未完成，请检查设备连接后重试。';
 const normalize=v=>(v.archives||[]).filter(a=>a?.id).map(a=>({...a,name:String(a.name||a.originalName||'未命名存档'),layers:layers(a)}));
-async function refreshArchives({selectFirst=false}={}){state.archives=normalize(await api('/api/archives'));if(state.archive){state.archive=state.archives.find(a=>a.id===state.archive.id)||null;if(!state.archive)clearMap();}renderArchives();renderDevices();if(selectFirst&&!state.archive&&state.archives.length){let last;try{last=localStorage.getItem('fullmapvision.last-archive');}catch{}await openArchive(state.archives.find(a=>a.id===last)||state.archives[0]);}return state.archives;}
+async function refreshArchives({selectFirst=false}={}){state.archives=normalize(await api('/api/archives'));normalizeArchiveOrder();if(state.archive){state.archive=state.archives.find(a=>a.id===state.archive.id)||null;if(!state.archive)clearMap();}renderArchives();renderDevices();if(selectFirst&&!state.archive&&state.archives.length){let last;try{last=localStorage.getItem('fullmapvision.last-archive');}catch{}await openArchive(state.archives.find(a=>a.id===last)||state.archives[0]);}return state.archives;}
 function renderDevices(){const s=$('scan-device'),old=s.value;s.replaceChildren();const a=node('option','','自动识别当前设备');a.value='';s.append(a);const devices=new Map(state.archives.filter(a=>a.deviceId).map(a=>[a.deviceId,a.deviceName||'已保存设备']));for(const[id,name]of devices){const o=node('option','',name);o.value=id;s.append(o);}if(devices.has(old))s.value=old;}
-function renderArchives(){const list=$('archive-list');list.replaceChildren();$('archive-count').textContent=num(state.archives.length);const query=state.archiveQuery.toLocaleLowerCase(),found=state.archives.filter(a=>`${a.name} ${a.deviceName||''}`.toLocaleLowerCase().includes(query));if(!found.length){const empty=node('div','list-empty');empty.append(node('strong','',state.archives.length?'没有匹配的存档':'还没有本地存档'),node('span','',state.archives.length?'换个名称试试。':'进入游戏地图后，点击右上角「扫描并显示」。'));list.append(empty);return;}
- for(const a of found){const card=node('article','archive-card');card.dataset.archiveId=a.id;card.classList.toggle('active',state.archive?.id===a.id);const open=node('button','archive-open');open.type='button';open.setAttribute('aria-pressed',String(state.archive?.id===a.id));open.append(mapIcon('archive-icon'));const body=node('span','archive-body');body.append(node('span','archive-name',a.name),node('span','archive-device',a.deviceName||'本地离线存档'));const badges=node('span','archive-layer-badges');for(const kind of ['surface','underground']){const exists=layers(a).some(l=>layerKind(l)===kind||kind==='surface'&&layerKind(l)==='home');badges.append(node('span',exists?'':'missing',`${kind==='surface'?'主世界':'地下'}${exists?' · 已保存':' · 未采集'}`));}body.append(badges);open.append(body);open.addEventListener('click',()=>openArchive(a));card.append(open);const toggle=node('button','icon-button archive-menu-button','⋯');toggle.type='button';toggle.setAttribute('aria-label',`管理存档 ${a.name}`);toggle.setAttribute('aria-expanded',String(state.menu===a.id));toggle.addEventListener('click',e=>{e.stopPropagation();state.menu=state.menu===a.id?null:a.id;renderArchives();});card.append(toggle);if(state.menu===a.id){const menu=node('div','archive-menu');menu.setAttribute('role','menu');const rename=node('button','','重命名');rename.addEventListener('click',()=>openDialog('rename',a));const phone=node('button','','导出到手机（JSON）');phone.type='button';phone.addEventListener('click',()=>exportArchiveJson(a));const exp=node('button','','导出PNG（当前图层）');exp.type='button';exp.disabled=exportBusy;exp.addEventListener('click',()=>exportMap(a));const del=node('button','danger','删除本地副本');del.addEventListener('click',()=>openDialog('delete',a));menu.append(rename,phone,exp,del);card.append(menu);}const latest=a.updatedAt||a.capturedAt||layers(a).map(l=>l.capturedAt).filter(Boolean).sort().at(-1);if(latest)card.append(node('p','archive-updated',`${time(latest,true)} 保存`));list.append(card);}}
+function renderArchives(){
+  const list=$('archive-list');list.replaceChildren();$('archive-count').textContent=num(state.archives.length);
+  const editButton=$('archive-edit');if(editButton){editButton.disabled=!state.archives.length;editButton.textContent=state.archiveEditing?'完成':'编辑';editButton.setAttribute('aria-pressed',String(state.archiveEditing));}
+  const editHint=$('archive-edit-hint');if(editHint)editHint.hidden=!state.archiveEditing;
+  const query=state.archiveQuery.toLocaleLowerCase(),found=state.archives.filter(a=>`${a.name} ${a.deviceName||''}`.toLocaleLowerCase().includes(query));
+  if(!found.length){const empty=node('div','list-empty');empty.append(node('strong','',state.archives.length?'没有匹配的存档':'还没有本地存档'),node('span','',state.archives.length?'换个名称试试。':'进入游戏地图后，点击右上角「扫描并显示」，或点上方「导入存档」。'));list.append(empty);return;}
+  for(const a of found){
+    const card=node('article','archive-card');card.dataset.archiveId=a.id;card.classList.toggle('active',state.archive?.id===a.id);if(state.archiveEditing)card.classList.add('editing');
+    const main=node('div','archive-main');
+    if(state.archiveEditing){
+      const handle=node('button','drag-handle');handle.type='button';handle.title='拖动调整顺序；方向键也可移动';handle.setAttribute('aria-label',`拖动排序：${a.name}`);handle.append(node('span','drag-dots','⋮⋮'));
+      handle.addEventListener('pointerdown',event=>startArchiveDrag(event,a,handle,card));handle.addEventListener('keydown',event=>handleArchiveDragKey(event,a));main.append(handle);
+    }
+    const open=node('button','archive-open');open.type='button';open.setAttribute('aria-label',`打开 ${a.name}`);open.setAttribute('aria-pressed',String(state.archive?.id===a.id));open.append(mapIcon('archive-icon'));const body=node('span','archive-body');body.append(node('span','archive-name',a.name),node('span','archive-device',a.deviceName||'本地离线存档'));
+    const badges=node('span','archive-layer-badges');for(const kind of ['surface','underground']){const exists=layers(a).some(l=>layerKind(l)===kind||kind==='surface'&&layerKind(l)==='home');badges.append(node('span',exists?'':'missing',`${kind==='surface'?'主世界':'地下'}${exists?' · 已保存':' · 未采集'}`));}body.append(badges);open.append(body);open.addEventListener('click',()=>{if(!state.archiveEditing)openArchive(a);});main.append(open);card.append(main);
+    if(!state.archiveEditing){
+      const toggle=node('button','icon-button archive-menu-button','⋯');toggle.type='button';toggle.setAttribute('aria-label',`管理存档 ${a.name}`);toggle.setAttribute('aria-expanded',String(state.menu===a.id));toggle.addEventListener('click',e=>{e.stopPropagation();state.menu=state.menu===a.id?null:a.id;renderArchives();});card.append(toggle);
+      if(state.menu===a.id){const menu=node('div','archive-menu');menu.setAttribute('role','menu');const rename=node('button','','重命名');rename.addEventListener('click',()=>openDialog('rename',a));const phone=node('button','','导出到手机（JSON）');phone.type='button';phone.addEventListener('click',()=>exportArchiveJson(a));const exp=node('button','','导出PNG（当前图层）');exp.type='button';exp.disabled=exportBusy;exp.addEventListener('click',()=>exportMap(a));const del=node('button','danger','删除本地副本');del.addEventListener('click',()=>openDialog('delete',a));menu.append(rename,phone,exp,del);card.append(menu);}
+    }
+    const latest=a.updatedAt||a.capturedAt||layers(a).map(l=>l.capturedAt).filter(Boolean).sort().at(-1);if(latest)card.append(node('p','archive-updated',`${time(latest,true)} 保存`));list.append(card);
+  }
+}
 function renderLayerTabs(){const tabs=$('world-tabs');tabs.replaceChildren();const list=state.archive?layers(state.archive):[],kinds=['surface','underground'];if(list.some(l=>layerKind(l)==='unknown'))kinds.push('unknown');for(const kind of kinds){const l=list.find(l=>layerKind(l)===kind||kind==='surface'&&layerKind(l)==='home'),b=node('button','world-tab');b.type='button';b.dataset.layer=kind;b.setAttribute('role','tab');b.classList.toggle('active',!!l&&state.layer?.id===l.id);b.setAttribute('aria-selected',String(!!l&&state.layer?.id===l.id));b.disabled=!l;b.append(document.createTextNode(l&&layerKind(l)==='home'?'家园':layerLabel(kind)),node('span','',l?'已保存':'未采集'));if(l)b.addEventListener('click',()=>openLayer(l));tabs.append(b);}}
 async function openArchive(a){state.archive=a;state.menu=null;try{localStorage.setItem('fullmapvision.last-archive',a.id);}catch{}renderArchives();renderLayerTabs();const list=layers(a),l=list.find(x=>layerKind(x)==='surface')||list.find(x=>layerKind(x)==='home')||list[0];if(l)await openLayer(l);else{clearMap();$('map-title').textContent=a.name;$('empty-title').textContent='这份存档还没有地图';$('empty-description').textContent='进入游戏中的主世界或地下，再点击「扫描并显示」。';}openLibrary(false);}
 async function openLayer(l){const request=++state.request;state.layer=l;renderLayerTabs();$('map-error').hidden=true;$('map-loading').hidden=false;try{const map=await api(`/api/worlds/${encodeURIComponent(l.deviceId||state.archive.deviceId)}/${encodeURIComponent(l.id)}`);if(request===state.request)displayMap(map,l);}catch(e){if(request===state.request){$('map-error-text').textContent=errorText(e);$('map-error').hidden=false;}}finally{if(request===state.request)$('map-loading').hidden=true;}}
@@ -66,7 +143,7 @@ function rank(e){if(e._priority!==undefined)return e._priority;const k=keyFor(e)
 function renderResults(){if(state.point?.entity&&!entityVisible(state.point.entity)){state.point=null;$('point-section').hidden=true;$('copy-coordinate').disabled=true;$('hover-tooltip').hidden=true;}const list=$('entity-results');list.replaceChildren();const visible=visibleEntities();$('visible-entity-count').textContent=num(visible.length);$('visible-entity-count').title=state.map?`${num(visible.length)} / ${num(state.map.entities.length)} 个物件`:'没有打开地图';$('result-count').textContent=`${num(visible.length)} 个`;if(!visible.length){list.append(node('p','section-empty',state.map?'没有符合条件的物件，可勾选其他类型。':'打开地图后在这里查看所选物件。'));return;}for(const e of visible.slice(0,state.limit)){const b=node('button','entity-result');b.type='button';b.dataset.entityId=e.id;b.classList.toggle('active',state.point?.entity?.id===e.id);const url=iconUrl(descriptor(e).iconName||e.iconName||e.prefab);if(url){const img=document.createElement('img');img.src=url;img.alt='';img.loading='lazy';b.append(img);}const body=node('span','entity-result-body');const title=node('strong','',e._label);const shield=shieldBadge(e);if(shield)title.append(shield);body.append(title,node('small','',`X ${coord(e._position.x)} · Z ${coord(e._position.z)}`));b.append(body,node('span','origin',originLabel(e)));b.addEventListener('click',()=>focusEntity(e));list.append(b);}if(visible.length>state.limit){const more=node('button','more-results',`再显示 ${Math.min(60,visible.length-state.limit)} 项`);more.addEventListener('click',()=>{state.limit+=60;renderResults();});list.append(more);}}
 function focusEntity(e){const p=e._position;state.view.scale=Math.max(state.view.fitScale*4,6);state.view.x=state.width/2-p.tileX*state.view.scale;state.view.y=state.height/2-(state.map.height-p.tileY)*state.view.scale;choosePoint(p,e);renderResults();if(matchMedia('(max-width:700px)').matches)setInspector(false);}
 function choosePoint(p,e=null){state.point={...p,entity:e};$('point-section').hidden=false;$('point-kind').textContent=e?`${e._category} · ${originLabel(e)}`:'地形与坐标';$('point-label').textContent=e?e._label:terrainAt(p)?.label||'自选位置';$('point-source').textContent=e?`${originLabel(e)} · ${time(originTime(e))}${observation(e)!=='current-scan'?'，不代表当前仍存在或存活。':'，来自客户端本次已加载的数据。'}`:'';const shield=e?._shield,ps=$('point-shield');if(ps){ps.hidden=!shield;ps.textContent=shield?`元素盾：${shield.label}（${shield.badge}）`:'未记录元素盾';} $('point-coordinates').textContent=`X ${coord(p.x)}　Z ${coord(p.z)}`;$('coordinate-readout').textContent=`X ${coord(p.x)}　Z ${coord(p.z)}`;$('copy-coordinate').disabled=false;scheduleRender();}
-function renderMapInformation(){if(!state.map)return;const m=state.map,s=m.source||{},layer=layerLabel(layerKind(state.layer||m));$('map-title').textContent=state.archive?.name||'本地存档';$('map-subtitle').textContent=`${layer} · ${time(m.capturedAt)} 保存 · 可离线查看`;$('map-dimensions').textContent=`${num(m.width)} × ${num(m.height)} 格`;$('map-caption-text').textContent=`${layer} · 本地快照 · 已选 ${num(state.selected.size)} 类物件`;const box=$('map-information');box.replaceChildren();for(const[k,v]of[['存档',state.archive?.name||'本地存档'],['世界类型',worldTypeLabel(s)],['难度',settingDifficultyLabel(s)],['图层',layer],['游戏版本',s.gameVersion||'未记录'],['地图尺寸',`${m.width} × ${m.height} 格`],['物件数据',`${num(m.entities.length)} 项`],['存档标识',s.roomId||'未记录'],['世界标识',s.complexMapId||'未记录'],['地形采集',time(m.capturedAt)],['物件采集',time(m.entityScope?.capturedAt||m.capturedAt)],['采集方式',s.type==='runtime-snapshot'?'游戏内存只读采集':'导入的本地快照']]){const row=node('div');row.append(node('dt','',k),node('dd','',v));box.append(row);}}
+function renderMapInformation(){if(!state.map)return;const m=state.map,s=m.source||{},layer=layerLabel(layerKind(state.layer||m));$('map-title').textContent=state.archive?.name||'本地存档';$('map-subtitle').textContent=`${layer} · ${time(m.capturedAt)} 保存 · 可离线查看`;$('map-dimensions').textContent=`${num(m.width)} × ${num(m.height)} 格`;$('map-caption-text').textContent=`${layer} · 本地快照 · 已选 ${num(state.selected.size)} 类物件`;const box=$('map-information');box.replaceChildren();for(const[k,v]of[['存档',state.archive?.name||'本地存档'],['世界类型',worldTypeLabel(s)],['难度',settingDifficultyLabel(s)],['图层',layer],['游戏版本',s.gameVersion||'未记录'],['地图尺寸',`${m.width} × ${m.height} 格`],['物件数据',`${num(m.entities.length)} 项`],['存档标识',s.roomId||'未记录'],['世界标识',s.complexMapId||'未记录'],['地形采集',time(m.capturedAt)],['物件采集',time(m.entityScope?.capturedAt||m.capturedAt)],['采集方式',s.type==='runtime-snapshot'?'游戏内存只读采集':'导入的本地快照'],['采集设备',s.deviceName||s.deviceId||'本地快照'],['本机名称',state.archive?.name||'本地存档'],['游戏内名称',state.archive?.gameName||'未记录'],['此存档图层',`${state.archive?.layers?.length||0} 层 · ${num(state.archive?.entityCount||0)} 个物件`],['最近采集',time(state.archive?.capturedAt||m.capturedAt)],['导出格式','JSON 包 · 含存档信息的 PNG']]){const row=node('div');row.append(node('dt','',k),node('dd','',v));box.append(row);}}
 
 function assetUrl(value){return typeof value==='string'&&value.startsWith('/game-assets/')&&!value.includes('..')?value:null;}
 function iconUrl(key){const icons=state.art?.icons;if(!icons)return null;if(icons[key])return assetUrl(icons[key].url);const aliases={antlion_spawner:'antlion',dragonfly_spawner:'roguelike_boss',crabking_spawner:'crabking',moose_nesting_ground:'moose_easy',moose_nesting_ground_sandbox:'moose_easy',moose:'moose_easy',moose1:'moose_easy',moose2:'moose_easy',beequeen:'beequeen_easy',deerclops:'deerclops_easy'};return assetUrl(icons[aliases[key]]?.url);}
@@ -138,6 +215,169 @@ async function exportMap(archive=state.archive){
     window.MapPngExport.download(result);toast('已导出带当前图例和存档 JSON 的完整地图 PNG');state.menu=null;renderArchives();
   }catch(e){toast(errorText(e));}finally{exportBusy=false;$('export-png').disabled=!state.map;$('export-png').textContent='导出 PNG';}
 }
+  function tipSvg(body) {
+    return `<svg viewBox="0 0 320 148" xmlns="http://www.w3.org/2000/svg" role="presentation">${body}</svg>`;
+  }
+  function helpArtRead() {
+    return tipSvg(`
+      <defs><linearGradient id="tipRead" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0c978a"/><stop offset="1" stop-color="#2d7fc5"/></linearGradient></defs>
+      <rect x="22" y="10" width="100" height="128" rx="22" fill="#fff" stroke="#cbdfea" stroke-width="2"/>
+      <rect x="52" y="20" width="40" height="6" rx="3" fill="#e5eef6"/>
+      <rect x="32" y="38" width="80" height="29" rx="10" fill="url(#tipRead)"/>
+      <text x="72" y="57" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">一键读取</text>
+      <rect x="32" y="77" width="80" height="46" rx="10" fill="#e8f4f2"/>
+      <path d="M36 101 51 90l13 8 15-12 17 12v14H36Z" fill="#8bcbbb"/>
+      <circle cx="88" cy="89" r="7" fill="#fff" stroke="#1b988c" stroke-width="3"/>
+      <path d="M136 66h34m-10-10 10 10-10 10" fill="none" stroke="#1e9e91" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="188" y="27" width="108" height="94" rx="18" fill="#fff" stroke="#cbdfea" stroke-width="2"/>
+      <rect x="200" y="38" width="84" height="24" rx="8" fill="#eef5fb"/>
+      <text x="242" y="54" text-anchor="middle" font-size="11" font-weight="600" fill="#315878">JSON / PNG</text>
+      <rect x="200" y="72" width="58" height="7" rx="3.5" fill="#d9e7f3"/>
+      <rect x="200" y="86" width="75" height="7" rx="3.5" fill="#e8f0f8"/>
+      <rect x="200" y="100" width="48" height="7" rx="3.5" fill="#e8f0f8"/>
+      <circle cx="289" cy="28" r="15" fill="#17a491"/>
+      <path d="M282 28h14m-5-5 5 5-5 5" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `);
+  }
+  function helpArtMap() {
+    return tipSvg(`
+      <rect x="18" y="10" width="204" height="128" rx="22" fill="#e9f4fb" stroke="#c6dbeb" stroke-width="2"/>
+      <rect x="37" y="30" width="52" height="38" rx="9" fill="#d9efe7"/>
+      <rect x="96" y="30" width="60" height="38" rx="9" fill="#cbe5f8"/>
+      <rect x="163" y="30" width="40" height="38" rx="9" fill="#e7e1fb"/>
+      <rect x="37" y="76" width="52" height="41" rx="9" fill="#e7e1fb"/>
+      <rect x="96" y="76" width="60" height="41" rx="9" fill="#d9efe7"/>
+      <rect x="163" y="76" width="40" height="41" rx="9" fill="#cbe5f8"/>
+      <circle cx="126" cy="68" r="15" fill="#fff" stroke="#1da192" stroke-width="3"/>
+      <path d="M126 59v18m-9-9h18" stroke="#1da192" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="257" cy="53" r="25" fill="#fff" stroke="#c5d9e9" stroke-width="2"/>
+      <text x="257" y="62" text-anchor="middle" font-size="27" font-weight="700" fill="#2479ba">＋</text>
+      <circle cx="284" cy="97" r="18" fill="#fff" stroke="#c5d9e9" stroke-width="2"/>
+      <text x="284" y="105" text-anchor="middle" font-size="23" font-weight="700" fill="#2479ba">−</text>
+      <rect x="222" y="122" width="80" height="21" rx="10.5" fill="#0f7d74"/>
+      <text x="262" y="137" text-anchor="middle" font-size="10" font-weight="600" fill="#fff">拖动 · 捏合</text>
+    `);
+  }
+  function helpArtFilter() {
+    const check = x => `<rect x="${x}" y="58" width="13" height="13" rx="4" fill="#17988c"/><path d="m${x + 3.2} 64.5 2.8 2.8 4.6-5.2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return tipSvg(`
+      <rect x="16" y="8" width="288" height="34" rx="17" fill="#fff" stroke="#c5daea" stroke-width="2"/>
+      <circle cx="38" cy="25" r="7" fill="none" stroke="#2782ad" stroke-width="2.5"/>
+      <path d="m43 30 6 6" stroke="#2782ad" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="57" y="30" font-size="13" font-weight="600" fill="#1e354d">樱花树</text>
+      <rect x="16" y="51" width="288" height="27" rx="10" fill="#e1f4ef" stroke="#b9e0d5" stroke-width="1.5"/>
+      ${check(28)}
+      <text x="50" y="70" font-size="12" font-weight="600" fill="#1a3b37">樱花树 · 资源</text>
+      <rect x="16" y="82" width="288" height="27" rx="10" fill="#e1f4ef" stroke="#b9e0d5" stroke-width="1.5"/>
+      ${check(28).replace('y="58"', 'y="89"').replace('64.5', '95.5').replace(' 2.8 2.8', '2.8 2.8')}
+      <text x="50" y="101" font-size="12" font-weight="600" fill="#1a3b37">樱花树 · 特殊地标</text>
+      <rect x="16" y="113" width="288" height="27" rx="10" fill="#fff" stroke="#d6e6f1" stroke-width="1.5"/>
+      <rect x="28" y="120" width="13" height="13" rx="4" fill="none" stroke="#96b2c6" stroke-width="1.8"/>
+      <text x="50" y="132" font-size="12" fill="#446380">樱花地面</text>
+    `);
+  }
+  function helpArtExport() {
+    return tipSvg(`
+      <rect x="30" y="9" width="184" height="130" rx="20" fill="#fff" stroke="#c8dfec" stroke-width="2"/>
+      <rect x="43" y="22" width="158" height="55" rx="12" fill="#d9efe7"/>
+      <rect x="43" y="22" width="80" height="27" rx="10" fill="#cbe5f8"/>
+      <rect x="124" y="65" width="77" height="12" rx="6" fill="#dff1e8"/>
+      <rect x="43" y="88" width="110" height="8" rx="4" fill="#dce9f5"/>
+      <rect x="43" y="102" width="76" height="8" rx="4" fill="#e9f1f8"/>
+      <rect x="43" y="116" width="92" height="8" rx="4" fill="#e9f1f8"/>
+      <rect x="145" y="99" width="56" height="29" rx="10" fill="#0e8b80"/>
+      <text x="173" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">PNG</text>
+      <circle cx="270" cy="65" r="31" fill="#fff" stroke="#c5d9e9" stroke-width="2"/>
+      <path d="M270 48v27m-10-9 10 10 10-10M258 83h24" fill="none" stroke="#1e8f87" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="281" cy="109" r="16" fill="#17a491"/>
+      <path d="m274 109 5 5 9-10" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `);
+  }
+  function helpArtOrder() {
+    return tipSvg(`
+      <rect x="20" y="13" width="280" height="34" rx="14" fill="#e3f4ef" stroke="#b7dfd3" stroke-width="1.5"/>
+      <g fill="#6b9d95"><circle cx="42" cy="23" r="2.4"/><circle cx="49" cy="23" r="2.4"/><circle cx="42" cy="30" r="2.4"/><circle cx="49" cy="30" r="2.4"/><circle cx="42" cy="37" r="2.4"/><circle cx="49" cy="37" r="2.4"/></g>
+      <text x="67" y="36" font-size="13" font-weight="600" fill="#17384a">我的地图</text>
+      <rect x="228" y="23" width="52" height="16" rx="8" fill="#cdebe2"/>
+      <text x="254" y="35" text-anchor="middle" font-size="10" font-weight="600" fill="#177b72">2 层</text>
+      <rect x="20" y="59" width="280" height="34" rx="14" fill="#fff" stroke="#d5e5f0" stroke-width="1.5"/>
+      <g fill="#88a7b8"><circle cx="42" cy="69" r="2.4"/><circle cx="49" cy="69" r="2.4"/><circle cx="42" cy="76" r="2.4"/><circle cx="49" cy="76" r="2.4"/><circle cx="42" cy="83" r="2.4"/><circle cx="49" cy="83" r="2.4"/></g>
+      <text x="67" y="82" font-size="13" font-weight="600" fill="#24475e">沙盒世界</text>
+      <rect x="228" y="68" width="52" height="16" rx="8" fill="#e8f1f9"/>
+      <text x="254" y="80" text-anchor="middle" font-size="10" font-weight="600" fill="#537893">1 层</text>
+      <rect x="20" y="105" width="280" height="34" rx="14" fill="#fff" stroke="#d5e5f0" stroke-width="1.5"/>
+      <g fill="#88a7b8"><circle cx="42" cy="115" r="2.4"/><circle cx="49" cy="115" r="2.4"/><circle cx="42" cy="122" r="2.4"/><circle cx="49" cy="122" r="2.4"/><circle cx="42" cy="129" r="2.4"/><circle cx="49" cy="129" r="2.4"/></g>
+      <text x="67" y="128" font-size="13" font-weight="600" fill="#24475e">家园</text>
+      <path d="M285 24v39M280 31l5-7 5 7M279 105l5 7 5-7" fill="none" stroke="#1a9c8e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    `);
+  }
+  const HELP_TIPS = {
+    read: { eyebrow: '扫描 · 导入', title: '把当前世界放进工作台', art: helpArtRead(), copy: '<p>在游戏里进入目标世界并等它加载完，回到电脑版点右上角的 <strong>扫描并显示</strong>。</p><ul><li>扫描需要 MuMu 已开启 Root；也可以点左侧「导入存档」选择 JSON / PNG。</li><li>扫描时不要退出游戏或切换世界。</li></ul>' },
+    order: { eyebrow: '本地存档 · 编辑', title: '像歌单一样整理存档', art: helpArtOrder(), copy: '<p>点左侧「编辑」后，拖动每条存档左侧的 <strong>⋮⋮</strong> 手柄就能调整顺序。</p><ul><li>顺序保存在本机，也支持用方向键移动。</li><li>存档「⋯」菜单可重命名、导出 JSON/PNG 或删除本地副本。</li></ul>' },
+    map: { eyebrow: '地图操作', title: '移动、缩放与点选', art: helpArtMap(), copy: '<p>在地图上按住鼠标左键拖动，滚轮缩放；地图右下角的 <strong>＋ / − / ⛶</strong> 也能缩放和回到全图。</p><ul><li>鼠标悬停看名称，点击标记或空地查看坐标。</li><li>上方页签切换主世界 / 地下；右侧「存档信息、地图显示与说明」查看详情。</li></ul>' },
+    filter: { eyebrow: '筛选 · 类型搜索', title: '只显示你关心的物件', art: helpArtFilter(), copy: '<p>在右侧搜索框输入名称，例如「樱花树」。<strong>搜索只查找类型，不会隐藏地图上已选的其他标记</strong>；可以直接继续勾选，搜索词留着也没关系。</p><ul><li>勾选复选框显示该类型；类目标签可整类开关。</li><li>「来源」区分本次实采与缓存位置；下方结果可点击定位。</li></ul>' },
+    export: { eyebrow: '图层 · 导出', title: '导出一张带信息的地图 PNG', art: helpArtExport(), copy: '<p>点右上角「导出 PNG」导出当前图层的完整地图。</p><ul><li>PNG 带存档信息、元素盾、中文图例，并内嵌完整存档 JSON，可再次导入。</li><li>右侧「存档信息、地图显示与说明」可开关地形纹理、物件名称、地形名、道路和网格。</li></ul>' },
+  };
+  let helpTipTrigger=null;
+  function positionHelpTip(anchor){
+    const layer=$('help-tip-layer'),card=$('help-tip-card');if(!layer||layer.hidden)return;
+    const rect=card.getBoundingClientRect(),margin=12,gap=10,at=anchor?.getBoundingClientRect();let left,top;
+    if(at&&at.width){left=at.left+at.width/2-rect.width/2;top=at.bottom+gap;if(top+rect.height>window.innerHeight-margin)top=at.top-gap-rect.height;}
+    else{left=(window.innerWidth-rect.width)/2;top=(window.innerHeight-rect.height)/2;}
+    left=Math.min(Math.max(margin,left),window.innerWidth-rect.width-margin);top=Math.min(Math.max(margin,top),window.innerHeight-rect.height-margin);
+    card.style.left=`${Math.round(left)}px`;card.style.top=`${Math.round(top)}px`;
+  }
+  function openHelpTip(key,trigger){
+    const tip=HELP_TIPS[key];if(!tip)return;helpTipTrigger=trigger||null;
+    $('help-tip-eyebrow').textContent=tip.eyebrow;$('help-tip-title').textContent=tip.title;$('help-tip-copy').innerHTML=tip.copy;$('help-tip-art').innerHTML=tip.art;
+    $('help-tip-layer').hidden=false;positionHelpTip(trigger);$('help-tip-close').focus({preventScroll:true});
+  }
+  function closeHelpTip(restoreFocus=true){const layer=$('help-tip-layer');if(!layer||layer.hidden)return false;layer.hidden=true;const trigger=helpTipTrigger;helpTipTrigger=null;if(restoreFocus)trigger?.focus?.({preventScroll:true});return true;}
+  function openHelpDialog(){const dialog=$('help-dialog');if(dialog&&!dialog.open)dialog.showModal();}
+  document.querySelectorAll('[data-help]').forEach(button=>button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();openHelpTip(button.dataset.help,button);}));
+  $('open-help').addEventListener('click',openHelpDialog);
+  $('help-dialog-close').addEventListener('click',()=>$('help-dialog').close());
+  $('help-dialog').addEventListener('click',event=>{if(event.target===$('help-dialog'))$('help-dialog').close();});
+  $('help-tip-close').addEventListener('click',()=>closeHelpTip());
+  $('help-tip-done').addEventListener('click',()=>closeHelpTip());
+  $('help-tip-layer').addEventListener('click',event=>{if(event.target===$('help-tip-layer'))closeHelpTip();});
+  $('help-tip-more').addEventListener('click',()=>{closeHelpTip(false);openHelpDialog();});
+  $('help-try-cherry').addEventListener('click',()=>{$('help-dialog').close();state.query='樱花树';$('entity-search').value='樱花树';state.limit=60;renderFilters();setInspector(true);setTimeout(()=>$('entity-search').scrollIntoView({block:'center',behavior:'smooth'}),30);});
+  window.addEventListener('resize',()=>{if(!$('help-tip-layer').hidden)positionHelpTip(helpTipTrigger);});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&closeHelpTip(false)){event.stopImmediatePropagation();event.preventDefault();}},true);
+  async function importTextFromFile(file){
+    const head=new Uint8Array(await file.slice(0,8).arrayBuffer());
+    const isPng=head.length>=8&&head[0]===0x89&&head[1]===0x50&&head[2]===0x4e&&head[3]===0x47&&head[4]===0x0d&&head[5]===0x0a&&head[6]===0x1a&&head[7]===0x0a;
+    if(!isPng)return file.text();
+    const embedded=window.MapPngExport?.readJson?.(new Uint8Array(await file.arrayBuffer()));
+    if(!embedded)throw Error('该 PNG 中没有荒野图志存档数据。请使用本工具导出的原始 PNG（不要经聊天软件二次压缩）。');
+    return embedded;
+  }
+  async function importArchiveFiles(fileList){
+    const files=[...fileList];if(!files.length)return;
+    let imported=0,lastId=null;const errors=[];
+    for(const file of files){
+      try{
+        if(file.size>80*1024*1024)throw Error('文件超过 80 MB 限制');
+        const text=await importTextFromFile(file);let bundle;
+        try{bundle=JSON.parse(text);}catch{throw Error('文件不是有效的 JSON');}
+        if(bundle?.kind==='snapshot')bundle={format:'fullmapvision-archive',version:1,archive:null,maps:[bundle]};
+        if(!bundle||bundle.format!=='fullmapvision-archive')throw Error('不是荒野图志导出的存档文件');
+        const result=await api('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(bundle),timeout:120000});
+        imported++;lastId=result.archive?.id||null;
+      }catch(error){errors.push(`${file.name||'文件'}：${errorText(error)}`);}
+    }
+    $('archive-import-file').value='';
+    if(imported){
+      await refreshArchives();
+      toast(errors.length?`已导入 ${imported} 个文件；部分失败：${errors.join('；')}`:`已导入 ${imported} 个文件`);
+      const target=state.archives.find(archive=>archive.id===lastId)||state.archives[0];
+      if(target)await openArchive(target);
+    }else if(errors.length)toast('导入失败：'+errors.join('；'));
+  }
+  $('archive-import').addEventListener('click',()=>$('archive-import-file').click());
+  $('archive-import-file').addEventListener('change',event=>importArchiveFiles(event.target.files));
+  $('archive-edit').addEventListener('click',()=>{if(!state.archives.length)return;state.archiveEditing=!state.archiveEditing;state.menu=null;renderArchives();toast(state.archiveEditing?'拖动左侧手柄调整存档顺序':'存档顺序已保存');});
 $('scan-world').addEventListener('click',scanWorld);$('empty-scan').addEventListener('click',scanWorld);
 $('refresh-archives').addEventListener('click',()=>refreshArchives({selectFirst:true}).catch(e=>toast(errorText(e))));
 $('archive-search').addEventListener('input',e=>{state.archiveQuery=e.target.value;renderArchives();});
@@ -153,7 +393,7 @@ canvas.addEventListener('pointerdown',event=>{if(!state.map||event.button!==0)re
 canvas.addEventListener('pointermove',event=>{const p=pointerPosition(event),d=state.drag;if(d&&d.pointer===event.pointerId){if(Math.hypot(p.x-d.x,p.y-d.y)>4)d.moved=true;if(d.moved){state.view.x+=p.x-d.lastX;state.view.y+=p.y-d.lastY;scheduleRender();}d.lastX=p.x;d.lastY=p.y;}else updateHover(event);});
 canvas.addEventListener('pointerup',event=>{const d=state.drag;if(!d||d.pointer!==event.pointerId)return;state.drag=null;renderer.interaction(false);if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);if(!d.moved){const p=pointerPosition(event),e=pick(p.x,p.y);choosePoint(e?e._position:unproject(p.x,p.y),e);renderResults();}});
 canvas.addEventListener('pointercancel',()=>{state.drag=null;renderer.interaction(false);});canvas.addEventListener('pointerleave',()=>$('hover-tooltip').hidden=true);
-document.addEventListener('keydown',event=>{if(/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)||$('archive-dialog').open)return;if(event.key==='Escape'){openLibrary(false);setInspector(false);}else if(event.key==='/'){event.preventDefault();openLibrary(true);$('archive-search').focus();}else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(1.4);}else if(event.key==='-')zoom(1/1.4);else if(event.key.toLowerCase()==='f')fitMap();});
+document.addEventListener('keydown',event=>{if(/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)||$('archive-dialog').open||$('help-dialog').open)return;if(event.key==='Escape'){openLibrary(false);setInspector(false);}else if(event.key==='/'){event.preventDefault();openLibrary(true);$('archive-search').focus();}else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(1.4);}else if(event.key==='-')zoom(1/1.4);else if(event.key.toLowerCase()==='f')fitMap();});
 new ResizeObserver(resize).observe(stage);resize();renderLayerTabs();
 Promise.allSettled([loadArt(),refreshArchives({selectFirst:true}).catch(e=>toast(errorText(e)))]);
 })();

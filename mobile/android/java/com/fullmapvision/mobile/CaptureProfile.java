@@ -10,9 +10,9 @@ final class CaptureProfile {
     static final String KEY_RVA = "game_app_rva";
     static final String KEY_PREFAB_RVA = "world_prefab_rva";
     static final String KEY_LIBRARY = "library_name";
-    static final long DEFAULT_GAME_APP_RVA = 0x7415240L;
-    static final long DEFAULT_PREFAB_RVA = 0x73a6100L;
-    static final long DEFAULT_EXPECTED_SEGMENT = 109940736L;
+    static final long DEFAULT_GAME_APP_RVA = 0x7412228L;
+    static final long DEFAULT_PREFAB_RVA = 0x73a30e8L;
+    static final long DEFAULT_EXPECTED_SEGMENT = 109928448L;
     static final String DEFAULT_LIBRARY = "libil2cpp.so";
 
     final String name;
@@ -39,9 +39,9 @@ final class CaptureProfile {
 
     static CaptureProfile load(Context context) {
         String name = "default";
-        String label = "桌面版 1.30.1.0（资源 0.0.1.471）已分析结构";
+        String label = "桌面版 1.30.1.0（资源 0.0.1.472）已分析结构";
         String library = DEFAULT_LIBRARY;
-        String note = "GameApp/WorldPrefabManager 偏移来自 2026-12-18 资源 0.0.1.471 热更后的结构；手机版若版本不同，可在采集结构设置中更新。";
+        String note = "GameApp/WorldPrefabManager 偏移来自 2026-12-18 资源 0.0.1.472 热更后的结构；手机版若版本不同，可在采集结构设置中更新。";
         long gameRva = DEFAULT_GAME_APP_RVA;
         long prefabRva = DEFAULT_PREFAB_RVA;
         long expectedSegment = DEFAULT_EXPECTED_SEGMENT;

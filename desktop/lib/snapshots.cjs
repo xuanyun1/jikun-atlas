@@ -71,6 +71,17 @@ function buildSnapshotMap(device,captureResult) {
 function saveCapture(device,captureResult) {
   return writeMap(buildSnapshotMap(device,captureResult));
 }
+function importMaps(maps) {
+  if(!Array.isArray(maps)||!maps.length||maps.length>32)throw Object.assign(Error('存档包中的地图数量无效'),{code:'INVALID_REQUEST'});
+  const worlds=[];
+  for(const map of maps){
+    try{validate(map);}catch(error){throw Object.assign(Error('存档地图数据无效：'+error.message),{code:'INVALID_REQUEST'});}
+    if(map.width>8192||map.height>8192)throw Object.assign(Error('地图尺寸超出支持范围'),{code:'INVALID_REQUEST'});
+    if((map.entities?.length||0)>200000)throw Object.assign(Error('地图物件数量超出支持范围'),{code:'INVALID_REQUEST'});
+    worlds.push(writeMap(map).world);
+  }
+  return worlds;
+}
 function applyDetails(map,captureResult) {
   const meta=captureResult.metadata||{capturedAt:map.capturedAt};
   const landmarks=captureResult.landmarks;
@@ -149,7 +160,7 @@ async function captureDevice(device) {
     return saveCapture(device,result);
   } finally {capturing=false;}
 }
-return {listSnapshots,listAllSnapshots,readSnapshot,decorateDevices,buildSnapshotMap,saveCapture,updateDetails,trashSnapshots,captureDevice,summary};
+ return {listSnapshots,listAllSnapshots,readSnapshot,decorateDevices,buildSnapshotMap,saveCapture,updateDetails,trashSnapshots,captureDevice,summary,importMaps};
 }
 const defaultStore=createSnapshotStore();
 module.exports={createSnapshotStore,buildSnapshotMap:defaultStore.buildSnapshotMap,...defaultStore};

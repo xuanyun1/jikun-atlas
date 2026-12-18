@@ -95,7 +95,7 @@ function createApp(options = {}) {
       if (pathname.startsWith('/api/')) {
         if (!['GET', 'POST'].includes(req.method)) return json(res, 405, { error: 'METHOD_NOT_ALLOWED', message: '不支持该请求方式。' });
         const archiveAction=pathname.match(/^\/api\/archives\/([a-f0-9]{24})\/(rename|delete|export)$/);
-        if (req.method === 'POST' && !['/api/rescan', '/api/stop', '/api/capture','/api/scan','/api/monitor'].includes(pathname)&&!(archiveAction&&archiveAction[2]!=='export')) return json(res, 405, { error: 'METHOD_NOT_ALLOWED', message: '此接口仅供读取。' });
+        if (req.method === 'POST' && !['/api/rescan', '/api/stop', '/api/capture','/api/scan','/api/monitor','/api/import'].includes(pathname)&&!(archiveAction&&archiveAction[2]!=='export')) return json(res, 405, { error: 'METHOD_NOT_ALLOWED', message: '此接口仅供读取。' });
         if(pathname==='/api/archives')return json(res,200,{archives:archives.listArchives()});
         if(archiveAction){
           const [,id,action]=archiveAction;
@@ -110,6 +110,12 @@ function createApp(options = {}) {
           const text=await readBody(req);
           let body;try{body=JSON.parse(text);}catch{throw Object.assign(Error('重命名内容无效'),{code:'INVALID_REQUEST'});}
           return json(res,200,{archive:archives.renameArchive(id,body.name)});
+        }
+        if(pathname==='/api/import') {
+          if(req.method!=='POST')return json(res,405,{error:'METHOD_NOT_ALLOWED',message:'请选择要导入的存档文件。'});
+          const text=await readBody(req,80*1024*1024);
+          let bundle;try{bundle=JSON.parse(text);}catch{throw Object.assign(Error('导入的文件不是有效的 JSON'),{code:'INVALID_REQUEST'});}
+          return json(res,200,archives.importBundle(bundle));
         }
         if(pathname==='/api/monitor') {
           if(req.method==='GET')return json(res,200,monitor.status());
@@ -129,7 +135,7 @@ function createApp(options = {}) {
           let catalog = [];
           const diagnostics = [];
           try { catalog = await maps.listMaps(); } catch (e) { diagnostics.push(e.message); }
-      return json(res, 200, { app: APP, version: '0.6.2', ready: catalog.length > 0, templateCount: catalog.length, resourceSource, diagnostics, ...(maps.getStatus ? { catalog: maps.getStatus() } : {}) });
+      return json(res, 200, { app: APP, version: '0.6.3', ready: catalog.length > 0, templateCount: catalog.length, resourceSource, diagnostics, ...(maps.getStatus ? { catalog: maps.getStatus() } : {}) });
         }
         if (pathname === '/api/devices' || pathname === '/api/rescan') return json(res, 200, snapshots.decorateDevices(await scan(pathname === '/api/rescan')));
         if (pathname === '/api/snapshots') return json(res, 200, {worlds:snapshots.listSnapshots()});

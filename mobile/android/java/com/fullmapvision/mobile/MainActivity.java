@@ -246,7 +246,7 @@ public final class MainActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(padding, padding / 2, padding, 0);
         TextView note = new TextView(this);
-        note.setText("本应用只读访问游戏进程内存，不修改游戏文件、不注入、不调用 GM。仅当游戏版本或库结构变化时才需要修改下面的读取地址；默认值来自 2026-12-18 资源 0.0.1.471 热更后的 1.30.1.0 结构。");
+        note.setText("本应用只读访问游戏进程内存，不修改游戏文件、不注入、不调用 GM。仅当游戏版本或库结构变化时才需要修改下面的读取地址；默认值来自 2026-12-18 资源 0.0.1.472 热更后的 1.30.1.0 结构。");
         note.setTextSize(13);
         layout.addView(note);
         TextView rvaLabel = new TextView(this);
@@ -286,8 +286,8 @@ public final class MainActivity extends Activity {
             String rva = rvaInput.getText().toString().trim();
             String prefabRva = prefabInput.getText().toString().trim();
             String library = libraryInput.getText().toString().trim();
-        if (!CaptureProfile.validRva(rva)) { rvaInput.setError("格式示例：0x7415240"); return; }
-        if (!CaptureProfile.validRva(prefabRva)) { prefabInput.setError("格式示例：0x73a6100"); return; }
+        if (!CaptureProfile.validRva(rva)) { rvaInput.setError("格式示例：0x7412228"); return; }
+        if (!CaptureProfile.validRva(prefabRva)) { prefabInput.setError("格式示例：0x73a30e8"); return; }
             if (!CaptureProfile.validLibrary(library)) { libraryInput.setError("仅支持字母、数字、_ . -"); return; }
             getSharedPreferences(CaptureProfile.PREFS, MODE_PRIVATE).edit()
                     .putString(CaptureProfile.KEY_RVA, rva)

@@ -8,21 +8,23 @@
 <body>
 <header class="topbar">
   <button class="icon-button mobile-nav" id="library-toggle" aria-label="打开存档列表">☰</button>
-  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.6.2</small></span></a>
+  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.6.3</small></span></a>
   <div class="header-note"><span class="status-dot" aria-hidden="true"></span>数据仅保存在本机</div>
-  <div class="header-actions"><select id="scan-device" aria-label="选择扫描设备"><option value="">自动识别当前设备</option></select><button class="button scan-button" id="scan-world"><span class="scan-symbol">⌕</span><span id="scan-button-label">扫描并显示</span></button></div>
+  <div class="header-actions"><select id="scan-device" aria-label="选择扫描设备"><option value="">自动识别当前设备</option></select><button class="button scan-button" id="scan-world"><span class="scan-symbol">⌕</span><span id="scan-button-label">扫描并显示</span></button><button class="button subtle" id="open-help" type="button">帮助</button><button class="help-dot" type="button" data-help="read" aria-label="扫描与导入教程">?</button></div>
 </header>
 <main class="workspace">
   <aside class="library-panel" id="library-panel" aria-label="本地存档">
     <div class="panel-heading"><div><span class="eyebrow">本地存档</span><h1>存档地图 <span class="counter" id="archive-count">0</span></h1></div><button class="icon-button mobile-close" id="library-close" aria-label="关闭存档列表">×</button></div>
     <label class="search-field"><span aria-hidden="true">⌕</span><input id="archive-search" type="search" placeholder="搜索存档名称" aria-label="搜索存档名称"><kbd>/</kbd></label>
     <div class="library-hint">每份存档集中保存主世界与地下地图</div>
+    <div class="library-manage-row"><button class="button subtle" id="archive-import" type="button">导入存档</button><button class="button subtle" id="archive-edit" type="button" aria-pressed="false">编辑</button><button class="help-dot" type="button" data-help="order" aria-label="存档编辑与排序教程">?</button></div>
+    <p class="archive-edit-hint" id="archive-edit-hint" hidden>拖动每条存档左侧手柄排序（也可用方向键）；顺序保存在本机。菜单里可重命名、导出或删除。</p>
     <div id="archive-list" class="archive-list" aria-live="polite"><div class="list-empty">正在读取本地存档…</div></div>
     <footer class="library-footer"><span class="status-dot"></span>只管理本工具副本，不修改游戏存档<button class="text-button" id="refresh-archives" title="仅刷新本地存档列表">刷新列表</button></footer>
   </aside>
   <section class="map-workspace" aria-label="地图查看器">
-<div class="map-toolbar"><div class="map-heading"><span class="eyebrow">当前存档</span><h2 id="map-title">选择一份存档，开始探索</h2><p id="map-subtitle">或主动扫描设备当前已进入的地图</p></div><div class="map-toolbar-actions"><button class="button subtle" id="export-png" title="导出完整当前图层、所选标记及图例，并在 PNG 内嵌可由手机版/网页版导入的存档 JSON" disabled>导出 PNG</button><button class="button subtle mobile-filter" id="inspector-toggle" aria-expanded="false">筛选物件</button></div></div>
-    <div class="layer-toolbar"><div class="world-tabs" id="world-tabs" role="tablist" aria-label="地图图层"><button class="world-tab" data-layer="surface" disabled>主世界 <span>未采集</span></button><button class="world-tab" data-layer="underground" disabled>地下 <span>未采集</span></button></div><span class="source-tag" id="source-badge" hidden>已保存快照</span></div>
+<div class="map-toolbar"><div class="map-heading"><span class="eyebrow">当前存档</span><h2 id="map-title">选择一份存档，开始探索</h2><p id="map-subtitle">或主动扫描设备当前已进入的地图</p></div><div class="map-toolbar-actions"><button class="button subtle" id="export-png" title="导出完整当前图层、所选标记及图例，并在 PNG 内嵌可由手机版/网页版导入的存档 JSON" disabled>导出 PNG</button><button class="help-dot" type="button" data-help="export" aria-label="图层与导出教程">?</button><button class="button subtle mobile-filter" id="inspector-toggle" aria-expanded="false">筛选物件</button></div></div>
+    <div class="layer-toolbar"><div class="world-tabs" id="world-tabs" role="tablist" aria-label="地图图层"><button class="world-tab" data-layer="surface" disabled>主世界 <span>未采集</span></button><button class="world-tab" data-layer="underground" disabled>地下 <span>未采集</span></button></div><span class="source-tag" id="source-badge" hidden>已保存快照</span><button class="help-dot map-layer-help" type="button" data-help="map" aria-label="地图操作教程">?</button></div>
     <div class="scan-status" id="scan-status" role="status" hidden><span class="spinner" id="scan-spinner"></span><div><strong id="scan-status-title">正在扫描当前世界</strong><p id="scan-status-detail">正在识别设备并只读采集，请让游戏停留在目标地图。</p></div><span id="scan-time"></span></div>
     <div class="map-stage" id="map-stage">
       <canvas id="map-canvas" tabindex="0" aria-label="地图，可拖动平移、滚轮缩放、点击查看物件与坐标"></canvas>
@@ -37,7 +39,7 @@
     <footer class="map-statusbar"><div><span id="coordinate-readout">X —　Z —</span><button class="icon-button" id="copy-coordinate" title="复制所选坐标" aria-label="复制所选坐标" disabled>⧉</button></div><span class="map-help">滚轮缩放 · 拖动平移 · 点击查看</span><div><span id="map-dimensions">未打开地图</span><span id="zoom-value">—</span></div></footer>
   </section>
   <aside class="inspector" id="inspector" aria-label="物件筛选与详情">
-    <div class="inspector-heading"><div><span class="eyebrow">物件筛选</span><h2>显示哪些物件 <span class="counter" id="visible-entity-count">0</span></h2></div><button class="icon-button mobile-close" id="inspector-close" aria-label="收起物件筛选">×</button></div>
+    <div class="inspector-heading"><div><span class="eyebrow">物件筛选</span><h2>显示哪些物件 <span class="counter" id="visible-entity-count">0</span></h2></div><div class="heading-actions"><button class="help-dot" type="button" data-help="filter" aria-label="筛选操作教程">?</button><button class="icon-button mobile-close" id="inspector-close" aria-label="收起物件筛选">×</button></div></div>
     <div class="inspector-content">
       <section class="filter-section"><p class="filter-intro">默认显示首领、可疑的大理石与基座、绚丽之门、龙蝇刷新点和陷洞类入口；其他类型按需勾选。搜索只查找物件类型，不会隐藏地图上已选的其他标记。</p><label class="search-field"><span aria-hidden="true">⌕</span><input id="entity-search" type="search" placeholder="搜索物件类型" aria-label="搜索物件类型"></label><div class="category-chips" id="category-chips"></div><div class="filter-actions"><button id="default-types">恢复默认</button><span></span><button id="select-all-types">全选</button><button id="clear-all-types">清空</button></div><div id="entity-filters" class="entity-filters"><p class="section-empty">打开地图后可选择物件类型</p></div></section>
       <section class="results-section"><div class="section-heading"><h3>已选物件</h3><span id="result-count">0 个</span></div><p class="result-help">点击一项即可定位到地图</p><div id="entity-results" class="entity-results"><p class="section-empty">大理石与对应基座会优先显示在这里</p></div></section>
@@ -48,5 +50,105 @@
 </main>
 <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
 <dialog id="archive-dialog"><form id="archive-form"><div class="dialog-heading"><h2 id="dialog-title">重命名存档</h2><button class="icon-button" type="button" id="dialog-close" aria-label="关闭对话框">×</button></div><p id="dialog-description"></p><label id="rename-label">显示名称<input id="archive-name-input" maxlength="64" autocomplete="off" required></label><p class="dialog-error" id="dialog-error" hidden></p><div class="dialog-actions"><button class="button subtle" type="button" id="dialog-cancel">取消</button><button class="button" id="dialog-confirm" type="submit">保存名称</button></div></form></dialog>
+<input id="archive-import-file" type="file" accept=".json,.png,application/json,image/png" multiple hidden>
+
+<dialog id="help-dialog" class="help-dialog" aria-labelledby="help-dialog-title">
+  <div class="help-dialog-inner">
+    <header class="help-dialog-head">
+      <div><span class="eyebrow">第一次用？从这里开始</span><h2 id="help-dialog-title">荒野图志使用指南</h2></div>
+      <button class="icon-button" id="help-dialog-close" type="button" aria-label="关闭帮助">×</button>
+    </header>
+    <div class="help-dialog-scroll help-body">
+      <section class="help-hero">
+        <p>这是运行在电脑上的本地地图工作台：在游戏内进入目标世界后扫描，或导入桌面版 / 手机版导出的 JSON、PNG，把游戏世界变成可以放大、筛选和导出的地图。只读取地图和物件信息，不会修改游戏文件或存档。</p>
+        <div class="help-quick"><span><b>1</b>扫描或导入</span><span><b>2</b>筛选想看的东西</span><span><b>3</b>导出地图</span></div>
+      </section>
+
+      <section class="help-section">
+        <h3><span class="help-num">1</span>开始使用：扫描或导入</h3>
+        <div class="help-grid">
+          <div class="help-card"><span class="help-icon">扫</span><h4>扫描并显示当前世界</h4><p>在电脑上启动 MuMu 和游戏，进入目标世界并等待地图加载。回到工作台，在右上方点「扫描并显示」。扫描时不要退出游戏或切换世界。</p></div>
+          <div class="help-card"><span class="help-icon">导</span><h4>导入存档</h4><p>在左侧点「导入存档」，选择桌面版或手机版导出的 JSON，或本工具导出的含存档 JSON 的 PNG。可以一次选多个；导入不需要 Root，也不会启动扫描。</p></div>
+        </div>
+        <p class="help-tip">扫描需要 MuMu 已开启 Root。MuMu 安卓 15 使用 KernelSU：请先去 <b>KernelSU → 超级用户 → 荒野图志</b> 开启「超级用户」，再回来扫描。导入和查看已有地图不需要 Root。</p>
+      </section>
+
+      <section class="help-section">
+        <h3><span class="help-num">2</span>看懂地图：鼠标移动、缩放与点选</h3>
+        <ul class="help-list">
+          <li><b>移动：</b>在地图上按住鼠标左键拖动。</li>
+          <li><b>放大 / 缩小：</b>用鼠标滚轮，或点地图右下角的 <span class="help-key">−</span> / <span class="help-key">+</span>；<span class="help-key">⛶</span> 回到全图。键盘 <span class="help-key">+</span> / <span class="help-key">−</span> 也能缩放，<span class="help-key">F</span> 适应全图。</li>
+          <li><b>切换图层：</b>地图上方可切「主世界」「家园」「地下」；没有采集过的图层会显示「未采集」。</li>
+          <li><b>看坐标 / 物件：</b>鼠标悬停可看名称，点击图标或空地会显示名称和坐标，可点复制按钮。</li>
+        </ul>
+      </section>
+
+      <section class="help-section">
+        <h3><span class="help-num">3</span>筛选：地图上只看你关心的东西</h3>
+        <p>在右侧「显示哪些物件」中：</p>
+        <ol class="help-list">
+          <li><b>搜索类型：</b>输入名称，例如「樱花树」「龙蝇」「陷洞」。<strong>搜索只查找类型，不会隐藏地图上已经勾选的其他标记</strong>，不用删掉搜索词再继续勾。</li>
+          <li><b>勾选：</b>点复选框显示该类标记；已选类型始终排在最前面。再点一次就隐藏。</li>
+          <li><b>分类和批量：</b>分类标签可以整类开关；下方还有「恢复默认 / 全选 / 清空」。</li>
+          <li><b>来源：</b>「本次实采」是扫描时游戏已加载的对象；「缓存位置」是预置或缓存中的位置，不代表现在仍存在或存活。</li>
+          <li><b>定位：</b>点下方「已选物件」中的任意一项，地图会居中并显示坐标。</li>
+        </ol>
+        <p class="help-tip">筛选列表也是这张地图的「物件清单」：搜一下就知道这份当前层地图有没有你找的类型。它来自本次采集的快照，远处缓存或未加载的部分可能不完整，请以游戏内为准。</p>
+      </section>
+
+      <section class="help-section help-cherry">
+        <span class="eyebrow">实用技巧</span>
+        <h3>用筛选找樱花树 / 樱花地皮</h3>
+        <p>想找樱花树，可以直接用类型搜索；这个办法也能帮你判断这张图有没有樱花地皮：</p>
+        <ol class="help-list">
+          <li>在右侧筛选的搜索框输入 <b>「樱花」</b> 或 <b>「樱花树」</b>。</li>
+          <li>如果有结果，会被列出来：可能有两个同名的 <b>「樱花树」</b>（不同类目：特殊地标 / 资源），都勾上更稳妥；也可以再看看 <b>「樱花地面」</b>。</li>
+          <li>如果完全没有「樱花树」或「樱花地面」条目，说明这次采到的当前地图层里没有记录这类物件，通常可以判断这张图没有樱花地皮。</li>
+        </ol>
+        <p class="help-tip">这是基于当前层已采集数据的判断。想更确定：切换其他图层看看，或回到游戏重新扫描一次；实际位置仍以游戏内为准。</p>
+        <button class="button subtle help-try" id="help-try-cherry" type="button">在筛选里搜索「樱花树」→</button>
+      </section>
+
+      <section class="help-section">
+        <h3><span class="help-num">4</span>元素盾、存档信息与导出</h3>
+        <ul class="help-list">
+          <li><b>元素盾：</b>地图标签、结果列表和点选详情里的「火盾 / 冰盾 / 雷盾 / 植物盾 / 光盾 / 暗影盾」来自游戏数据；只标在确实带元素盾的困难 / 噩梦等 Boss 或精英怪变体上，普通变体不标。</li>
+          <li><b>存档信息：</b>右侧筛选面板的「存档信息、地图显示与说明」中可展开查看世界类型、难度、游戏版本、地图 / 存档标识、尺寸、物件数和采集信息。</li>
+          <li><b>导出：</b>点右上角「导出 PNG」导出当前图层的完整地图（带存档信息、元素盾和中文图例，并内嵌整套存档 JSON，可再次导入）；存档卡片的「⋯」菜单还可单独导出 JSON。</li>
+        </ul>
+      </section>
+
+      <section class="help-section">
+        <h3><span class="help-num">5</span>整理存档：像歌单一样排顺序</h3>
+        <ul class="help-list">
+          <li>点左侧「编辑」后，拖动每条存档左侧手柄调整顺序（也可用方向键）；顺序保存在本机。</li>
+          <li>点每条存档的「⋯」可重命名、导出到手机（JSON）、导出 PNG，或删除本地副本。改名只改本机显示名，删除也不会动游戏存档。</li>
+          <li>「刷新列表」只重新读取本地存档列表，不会扫描设备。</li>
+        </ul>
+      </section>
+
+      <section class="help-section">
+        <h3><span class="help-num">6</span>常见问题</h3>
+        <details class="help-faq"><summary>扫描失败或提示未授权？</summary><p>确认游戏已经进入目标世界并加载完成，MuMu 已开启 Root 且已连接。MuMu 安卓 15 要在 KernelSU → 超级用户 → 荒野图志开启「超级用户」再扫描。</p></details>
+        <details class="help-faq"><summary>为什么筛选里搜不到某个东西？</summary><p>筛选列表只显示当前地图层实际采集到的类型，不是所有游戏物件的目录。请切换图层、重新扫描，或确认拼写；如果确实没有，说明本次数据里没有它。</p></details>
+        <details class="help-faq"><summary>为什么地图上有东西没显示？</summary><p>默认只显示首领、可疑的大理石与基座、绚丽之门、龙蝇刷新点和陷洞类地下入口。其他类型要在筛选里勾选；部分缓存 / 刷新点只表示位置线索，不代表当前存在。</p></details>
+        <details class="help-faq"><summary>数据保存在哪里？</summary><p>桌面版保存在本工具目录的 data / .runtime 中，仅在本机；导出的 JSON 或 PNG 可用于备份，或导入手机版。</p></details>
+      </section>
+      <p class="help-footer">荒野图志 · 本地只读地图工具 · 不修改游戏文件或存档</p>
+    </div>
+  </div>
+</dialog>
+
+<div class="help-tip-layer" id="help-tip-layer" hidden>
+  <div class="help-tip-card" id="help-tip-card" role="dialog" aria-modal="true" aria-labelledby="help-tip-title" aria-describedby="help-tip-copy">
+    <button class="help-tip-close" id="help-tip-close" type="button" aria-label="关闭教程">×</button>
+    <div class="help-tip-art" id="help-tip-art" aria-hidden="true"></div>
+    <span class="eyebrow" id="help-tip-eyebrow">操作小教程</span>
+    <h3 id="help-tip-title"></h3>
+    <div class="help-tip-copy" id="help-tip-copy"></div>
+    <div class="help-tip-actions"><button class="text-button" id="help-tip-more" type="button">查看完整帮助 →</button><button class="button" id="help-tip-done" type="button">知道了</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" hidden></div><div class="sr-only" id="live-status" role="status" aria-live="polite"></div>
 </body></html>

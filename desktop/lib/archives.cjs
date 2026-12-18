@@ -34,8 +34,33 @@ function createArchiveStore({snapshots=require('./snapshots.cjs'),directory=path
   function renameArchive(id,name){const archive=get(id),book=read();book.entries[id]={...book.entries[id],nameOverride:validName(name),updatedAt:new Date().toISOString()};write(book);return publicArchive({...archive,name:book.entries[id].nameOverride,nameSource:'user'});}
   function registerGameName(id,name,source='game-memory'){get(id);const book=read();book.entries[id]={...book.entries[id],gameName:validName(name),gameNameSource:source,deletedAt:null};write(book);return listArchives().find(a=>a.id===id);}
   function registerScan(world){const id=ID.test(world.archiveGroupId||'')?world.archiveGroupId:digest('archive:'+roomKey(world)),book=read(),previous=book.entries[id]||{};book.entries[id]=previous.deletedAt?{gameName:previous.gameName,gameNameSource:previous.gameNameSource,deletedAt:null}:{...previous,deletedAt:null};if(world.gameArchiveName){book.entries[id].gameName=validName(world.gameArchiveName);book.entries[id].gameNameSource=world.archiveNameSource||'game-memory';}write(book);return listArchives().find(a=>a.id===id)||null;}
+  function importBundle(bundle){
+    if(!bundle||bundle.format!=='fullmapvision-archive'||bundle.version!==1)throw Object.assign(Error('不是受支持的荒野图志存档包'),{code:'INVALID_REQUEST'});
+    if(!Array.isArray(bundle.maps)||!bundle.maps.length||bundle.maps.length>32)throw Object.assign(Error('存档包中的地图数量无效'),{code:'INVALID_REQUEST'});
+    const archiveSource=bundle.archive&&typeof bundle.archive==='object'?bundle.archive:{};
+    const first=bundle.maps[0],firstSource=first?.source&&typeof first.source==='object'?first.source:{};
+    const id=ID.test(archiveSource.id||'')?archiveSource.id:ID.test(firstSource.archiveGroupId||'')?firstSource.archiveGroupId:digest('archive:'+[firstSource.deviceId||'',firstSource.roomId||first?.id||'',firstSource.levelType??''].join(':'));
+    const maps=bundle.maps.map(raw=>{
+      if(!raw||typeof raw!=='object'||raw.kind!=='snapshot'||!raw.source||typeof raw.source!=='object')throw Object.assign(Error('存档包中包含无效的地图数据'),{code:'INVALID_REQUEST'});
+      const map=JSON.parse(JSON.stringify(raw));
+      if(typeof map.source.deviceId!=='string'||!map.source.deviceId)map.source.deviceId=typeof archiveSource.deviceId==='string'&&archiveSource.deviceId?archiveSource.deviceId.slice(0,100):'imported';
+      if(typeof map.source.deviceName!=='string'||!map.source.deviceName)map.source.deviceName=typeof archiveSource.deviceName==='string'&&archiveSource.deviceName?archiveSource.deviceName.slice(0,100):'导入存档';
+      map.source.archiveGroupId=id;
+      return map;
+    });
+    if(!snapshots.importMaps)throw Error('本地地图导入功能不可用');
+    snapshots.importMaps(maps);
+    const book=read(),previous=book.entries[id]||{},entry={...previous,deletedAt:null,updatedAt:new Date().toISOString()};
+    const clean=value=>String(value??'').replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,64);
+    const sourceName=clean(archiveSource.name);
+    if(archiveSource.nameSource==='user'&&sourceName)entry.nameOverride=sourceName;
+    const gameName=clean(archiveSource.gameName)||clean(maps.find(map=>map.source.gameArchiveName)?.source.gameArchiveName);
+    if(gameName){entry.gameName=gameName;entry.gameNameSource=archiveSource.gameNameSource||archiveSource.nameSource||'imported';}
+    book.entries[id]=entry;write(book);
+    return{imported:maps.length,archive:listArchives().find(archive=>archive.id===id)||null,archives:listArchives()};
+  }
   function deleteArchive(id){const archive=get(id),book=read();if(!snapshots.trashSnapshots)throw Error('本地地图回收功能不可用');const result=snapshots.trashSnapshots(archive.refs.map(r=>r.id));book.entries[id]={...book.entries[id],deletedAt:new Date().toISOString(),deletedName:archive.name,recycleDirectory:result.directory};write(book);return{deleted:true,id,movedMaps:result.count};}
   function exportArchive(id){const archive=get(id);return{format:'fullmapvision-archive',version:1,exportedAt:new Date().toISOString(),archive:publicArchive(archive),maps:archive.layers.map(layer=>snapshots.readSnapshot(layer.deviceId,layer.id))};}
-  return{listArchives,renameArchive,deleteArchive,exportArchive,registerGameName,registerScan,getArchive:id=>publicArchive(get(id))};
+  return{listArchives,renameArchive,deleteArchive,exportArchive,registerGameName,registerScan,importBundle,getArchive:id=>publicArchive(get(id))};
 }
 module.exports={createArchiveStore,validName};
