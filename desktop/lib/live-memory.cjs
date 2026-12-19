@@ -1,7 +1,8 @@
 'use strict';
 // External, read-only access to one verified game process using existing guest su.
 // Never creates guest files, changes permissions, enables root, or attaches a debugger.
-const {execFile}=require('node:child_process');
+const {execFile,spawn}=require('node:child_process');
+const readline=require('node:readline');
 const {promisify}=require('node:util');
 const runFile=promisify(execFile);
 const PACKAGE='com.tencent.dontstarve';
@@ -46,6 +47,109 @@ function createReader({adbPath,serial,pid,timeoutMs=15000}={}) {
   pid=Number(pid);
   if(!Number.isInteger(pid)||pid<=0||pid>2147483647)throw Error('Invalid game PID');
   let cachedMaps=null,identityAt=0;
+  function createShellChannel() {
+    let shell=null,shellStarting=null,shellSequence=0,pending=0;
+    function failShellSession(session,error) {
+      if(!session||session.closed)return;
+      session.closed=true;if(shell===session)shell=null;
+      clearTimeout(session.idleTimer);session.idleTimer=null;
+      for(const job of session.jobs.splice(0)){clearTimeout(job.timer);job.reject(error);}
+      while(session.waiters.length)session.waiters.shift()(null);
+      try{session.reader.close();}catch{}
+      try{session.child.stdin.end();}catch{}
+      try{session.child.kill();}catch{}
+    }
+    function closeChannel(){if(shell)failShellSession(shell,Error('Root read session closed'));}
+    function touchShell(session){if(session.idleTimer)clearTimeout(session.idleTimer);session.idleTimer=setTimeout(()=>{if(shell===session)closeChannel();},1200);session.idleTimer.unref?.();}
+    function nextShellLine(session,timeoutMs) {
+      if(session.lines.length)return Promise.resolve(session.lines.shift());
+      if(session.closed)return Promise.resolve(null);
+      return new Promise(resolve=>{
+        let done=false;
+        const waiter=line=>{if(done)return;done=true;clearTimeout(timer);resolve(line);};
+        const timer=setTimeout(()=>{if(done)return;done=true;const index=session.waiters.indexOf(waiter);if(index>=0)session.waiters.splice(index,1);resolve(null);},Math.max(1,timeoutMs));
+        session.waiters.push(waiter);
+      });
+    }
+    function handleShellLine(session,line) {
+      const job=session.jobs[0];
+      if(!job)return;
+      if(job.mode==='text'){
+        if(line.startsWith(job.marker+'=')){
+          clearTimeout(job.timer);job.timer=null;session.jobs.shift();if(!session.jobs.length)touchShell(session);
+          let exitCode=1;try{exitCode=Number(line.slice(job.marker.length+1));}catch{}
+          job.resolve({exitCode,stdout:Buffer.from(job.lines.join('\n')+'\n','utf8')});return;
+        }
+        job.lines.push(line);return;
+      }
+      if(line===job.marker){
+        clearTimeout(job.timer);job.timer=null;
+        const bytes=Buffer.from(job.lines.join(''),'base64');
+        if(bytes.length!==job.expected){failShellSession(session,Error('Short persistent memory read: '+bytes.length+' / '+job.expected));return;}
+        session.jobs.shift();if(!session.jobs.length)touchShell(session);job.resolve(bytes);return;
+      }
+      if(!line)return;
+      if(!/^[A-Za-z0-9+/=]+$/.test(line)){failShellSession(session,Error('Root read session error: '+line.slice(0,200)));return;}
+      job.lines.push(line);
+    }
+    async function ensureShell() {
+      if(shell&&!shell.closed)return shell;
+      if(shellStarting)return shellStarting;
+      const starting=(async()=>{
+        const child=spawn(adbPath,['-s',serial,'shell','su -c sh'],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+        const session={child,closed:false,lines:[],waiters:[],jobs:[],stderr:'',reader:null,idleTimer:null};
+        child.stderr.on('data',chunk=>{session.stderr=(session.stderr+chunk.toString()).slice(-4096);});
+        session.reader=readline.createInterface({input:child.stdout,crlfDelay:Infinity});
+        session.reader.on('line',line=>{if(session.jobs.length){handleShellLine(session,line);return;}if(session.waiters.length)session.waiters.shift()(line);else session.lines.push(line);});
+        child.on('error',error=>failShellSession(session,error));
+        child.on('exit',()=>failShellSession(session,Error('Root read session exited')));
+        const ready='__FMV_SHELL_READY__';
+        try{child.stdin.write(`echo '${ready}'\n`);}catch(error){failShellSession(session,error);throw error;}
+        const line=await nextShellLine(session,8000);
+        if(line!==ready){failShellSession(session,Error('Root read session did not start'+(session.stderr?': '+session.stderr.trim().slice(0,200):'')));throw Error('Root read session did not start');}
+        shell=session;return session;
+      })();
+      shellStarting=starting;
+      try{return await starting;}finally{if(shellStarting===starting)shellStarting=null;}
+    }
+    function read(script,expectedBytes,timeoutMs) {
+      return ensureShell().then(session=>new Promise((resolve,reject)=>{
+        if(session.closed){reject(Error('Root read session closed'));return;}
+        if(session.idleTimer){clearTimeout(session.idleTimer);session.idleTimer=null;}
+        const marker=`__FMV_READ_${++shellSequence}__`;
+        const job={mode:'read',marker,expected:expectedBytes,lines:[],resolve,reject,timer:null};
+        job.timer=setTimeout(()=>failShellSession(session,Error('Root read session timed out')),Math.max(timeoutMs,15000));
+        session.jobs.push(job);
+        try{session.child.stdin.write(`(\n${script}\n) | base64\necho '${marker}'\n`);}catch(error){failShellSession(session,error);}
+      }));
+    }
+    function text(script,timeoutMs) {
+      return ensureShell().then(session=>new Promise((resolve,reject)=>{
+        if(session.closed){reject(Error('Root read session closed'));return;}
+        if(session.idleTimer){clearTimeout(session.idleTimer);session.idleTimer=null;}
+        const marker=`__FMV_TEXT_${++shellSequence}__`;
+        const job={mode:'text',marker,lines:[],resolve,reject,timer:null};
+        job.timer=setTimeout(()=>failShellSession(session,Error('Root read session timed out')),Math.max(timeoutMs,15000));
+        session.jobs.push(job);
+        try{session.child.stdin.write(`(\n${script}\n)\necho '${marker}='$?\n`);}catch(error){failShellSession(session,error);}
+      }));
+    }
+    return {read,text,close:closeChannel,get pending(){return pending;},set pending(value){pending=value;}};
+  }
+  const shellChannels=Array.from({length:3},()=>createShellChannel());
+  function shellRead(script,expectedBytes,timeoutMs) {
+    let chosen=0,best=Infinity;
+    for(let i=0;i<shellChannels.length;i++){const load=shellChannels[i].pending;if(load<best){best=load;chosen=i;}}
+    const channel=shellChannels[chosen];channel.pending++;
+    return channel.read(script,expectedBytes,timeoutMs).finally(()=>{channel.pending--;});
+  }
+  function shellText(script,timeoutMs) {
+    let chosen=0,best=Infinity;
+    for(let i=0;i<shellChannels.length;i++){const load=shellChannels[i].pending;if(load<best){best=load;chosen=i;}}
+    const channel=shellChannels[chosen];channel.pending++;
+    return channel.text(script,timeoutMs).finally(()=>{channel.pending--;});
+  }
+  function closeShells(){for(const channel of shellChannels)channel.close();}
   async function command(text,maxBuffer=1024*1024) {
     // adb passes this single command argument through its own shell transport.
     // Every command below is constructed only from validated numeric values.
@@ -74,7 +178,10 @@ function createReader({adbPath,serial,pid,timeoutMs=15000}={}) {
     try{ensureRange(cachedMaps,start,length);}catch(error){await maps();ensureRange(cachedMaps,start,length);}
     const pageStart=start/PAGE,within=Number(start%PAGE),pages=Math.ceil((within+length)/Number(PAGE));
     const expected=pages*Number(PAGE);
-    const bytes=await command(`dd if=/proc/${pid}/mem bs=4096 skip=${pageStart} count=${pages} status=none`,expected+65536);
+    const script=`dd if=/proc/${pid}/mem bs=4096 skip=${pageStart} count=${pages} status=none`;
+    let bytes;
+    try{bytes=await shellRead(script,expected,timeoutMs);}
+    catch{bytes=await command(script,expected+65536);}
     if(bytes.length!==expected)throw Object.assign(Error('Short game memory read: '+bytes.length+' / '+expected),{code:'SHORT_MEMORY_READ'});
     return bytes.subarray(within,within+length);
   }
@@ -99,12 +206,14 @@ function createReader({adbPath,serial,pid,timeoutMs=15000}={}) {
       }
       await verifyIdentity();if(!cachedMaps)await maps();
       try{for(const r of batch)if(r.length)ensureRange(cachedMaps,r.start,r.length);}catch{await maps();for(const r of batch)if(r.length)ensureRange(cachedMaps,r.start,r.length);}
-      const bytes=await command(script,expected+65536);
+      let bytes;
+      try{bytes=await shellRead(script,expected,timeoutMs);}
+      catch{bytes=await command(script,expected+65536);}
       if(bytes.length!==expected)throw Object.assign(Error('Short batched memory read'),{code:'SHORT_MEMORY_READ'});
       return batch.map(r=>{if(!r.length)return Buffer.alloc(0);const span=spans.find(s=>s.lo<=r.start&&s.hi>=r.start+BigInt(r.length));const offset=span.offset+Number(r.start-span.lo);return bytes.subarray(offset,offset+r.length);});
     }
     return readBatch(records);
   }
-  return {pid,serial,maps,read,readMany,maxReadBytes:MAX_READ};
+  return {pid,serial,maps,read,readMany,execText:shellText,maxReadBytes:MAX_READ,close:closeShells};
 }
 module.exports={createReader,parseMaps,ensureRange,address};

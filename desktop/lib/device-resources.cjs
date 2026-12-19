@@ -11,6 +11,7 @@ const { readMapBundle } = require('./map-bundle.cjs');
 const PACKAGE = 'com.tencent.dontstarve';
 const ENTRY = 'assets/map/1000.ab';
 const RUNTIME = path.resolve(__dirname, '..', '.runtime');
+const bundleCache = new Map();
 
 function entries(ext, directory) {
   try { return ext.entries(ext.resolve(directory)); } catch { return []; }
@@ -75,6 +76,12 @@ function readDeviceMapBundle(device) {
 function ensureDeviceBundle(device, runtimeDir = RUNTIME) {
   const destination = path.resolve(runtimeDir);
   if (destination !== RUNTIME && !destination.startsWith(RUNTIME + path.sep)) throw Error('设备资源副本只能保存到本项目 .runtime 目录。');
+  const diskPath = path.resolve(device.diskPath);
+  const cacheKey = diskPath + '|' + destination;
+  const before = fs.statSync(diskPath);
+  const signature = before.size + ':' + before.mtimeMs;
+  const cached = bundleCache.get(cacheKey);
+  if (cached && cached.signature === signature && fs.existsSync(cached.output.bundlePath)) return { ...cached.output, reused: true };
   const result = readDeviceMapBundle(device);
   const deviceKey = crypto.createHash('sha256').update(result.source.diskPath.toLowerCase()).digest('hex').slice(0, 20);
   const fileName = `device-${deviceKey}-map1000-${result.source.sha256.slice(0, 16)}.ab`;
@@ -92,6 +99,11 @@ function ensureDeviceBundle(device, runtimeDir = RUNTIME) {
       fs.renameSync(temporary, bundlePath);
     } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
   }
-  return { bundlePath, source: result.source, reused };
+  const output = { bundlePath, source: result.source, reused };
+  try {
+    const after = fs.statSync(diskPath);
+    bundleCache.set(cacheKey, { signature: after.size + ':' + after.mtimeMs, output });
+  } catch { /* A concurrently changing disk will simply miss the cache next time. */ }
+  return output;
 }
 module.exports = { readDeviceMapBundle, ensureDeviceBundle };

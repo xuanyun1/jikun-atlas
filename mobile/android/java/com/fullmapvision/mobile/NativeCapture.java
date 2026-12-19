@@ -1,6 +1,8 @@
 package com.fullmapvision.mobile;
 
 import android.content.Context;
+import android.os.SystemClock;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,6 +30,7 @@ import java.util.regex.Pattern;
  * Object/marker containers are intentionally not read here.
  */
 final class NativeCapture {
+    private static final String TAG = "FullMapVision";
     static final String PACKAGE_NAME = "com.tencent.dontstarve";
     static final String DEVICE_ID = "mobile-native";
     static final String DEVICE_NAME = "手机本机";
@@ -68,19 +71,32 @@ final class NativeCapture {
 
     static JSONObject capture(Context context, CaptureProfile profile) throws CaptureError {
         try {
+            long t0 = SystemClock.elapsedRealtime(), t;
             int pid = findGamePid();
+            long tPid = SystemClock.elapsedRealtime();
             RootShell.openSession();
             try {
                 long base = findLibraryBase(pid, profile.libraryName, profile.expectedSegmentSize);
+                t = SystemClock.elapsedRealtime(); long dBase = t - tPid;
                 long statics = findStatics(pid, base, profile);
+                t = SystemClock.elapsedRealtime(); long dStatics = t - tPid - dBase;
                 Probe first = readProbe(context, pid, statics);
+                long tProbeOne = SystemClock.elapsedRealtime() - t; t = SystemClock.elapsedRealtime();
                 Terrain terrain = readTerrain(pid, first);
+                long dTerrain = SystemClock.elapsedRealtime() - t; t = SystemClock.elapsedRealtime();
                 ObjectsResult objects = captureObjects(pid, base, profile, first);
+                long dObjects = SystemClock.elapsedRealtime() - t; t = SystemClock.elapsedRealtime();
                 Probe second = readProbe(context, pid, statics);
+                long dProbeTwo = SystemClock.elapsedRealtime() - t; t = SystemClock.elapsedRealtime();
                 if (!second.worldKey.equals(first.worldKey)) {
                     throw new CaptureError("WORLD_CHANGED", "采集期间世界已切换，请重试。");
                 }
-                return buildMap(context, pid, first, terrain, objects);
+                JSONObject map = buildMap(context, pid, first, terrain, objects);
+                long dBuild = SystemClock.elapsedRealtime() - t;
+                Log.i(TAG, "CAPTURE_TIMING total=" + (SystemClock.elapsedRealtime() - t0) + " pid=" + (tPid - t0)
+                        + " base=" + dBase + " statics=" + dStatics + " probe1=" + tProbeOne + " terrain=" + dTerrain
+                        + " objects=" + dObjects + " probe2=" + dProbeTwo + " build=" + dBuild);
+                return map;
             } finally {
                 RootShell.closeSession();
             }
@@ -450,8 +466,11 @@ final class NativeCapture {
 
     private static ObjectsResult captureObjects(int pid, long base, CaptureProfile profile, Probe probe) throws Exception {
         ObjectsResult result = new ObjectsResult();
+        long t = SystemClock.elapsedRealtime();
         result.coordinateSystem = readCoordinateSystem(pid, probe);
+        long dCoordinate = SystemClock.elapsedRealtime() - t; t = SystemClock.elapsedRealtime();
         captureWorldPrefabs(pid, base, profile, result);
+        Log.i(TAG, "OBJECTS_TIMING coordinate=" + dCoordinate + " prefabs=" + (SystemClock.elapsedRealtime() - t));
         return result;
     }
 
@@ -489,6 +508,7 @@ final class NativeCapture {
     }
 
     private static void captureWorldPrefabs(int pid, long base, CaptureProfile profile, ObjectsResult objects) throws Exception {
+        long tw = SystemClock.elapsedRealtime(); long tm;
         long[] rvas = {profile.worldPrefabManagerRva, 0x73a30e8L, 0x71fedd0L, 0x73a6100L, 0x6f322f8L, 0x73a2aa0L, 0x73a39d0L};
         long manager = 0;
         boolean typeMatched = false;
@@ -520,6 +540,7 @@ final class NativeCapture {
             if (firstError != null) throw firstError;
             throw new CaptureError("GAME_VERSION_UNSUPPORTED", "当前游戏版本的物件结构尚未适配，请在采集结构设置中更新 WorldPrefabManager RVA。");
         }
+        tm = SystemClock.elapsedRealtime(); long dManager = tm - tw;
         long list = readLong(pid, manager + 16L);
         if (list == 0) throw new CaptureError("WORLD_NOT_READY", "等待游戏物件列表加载，请稍后重试。");
         if (!"List`1".equals(classNameOfObject(pid, list))) throw new CaptureError("GAME_VERSION_UNSUPPORTED", "物件列表类型不匹配。");
@@ -555,6 +576,7 @@ final class NativeCapture {
                 fieldNameSizes[index] = 128;
             }
             byte[][] fieldNameBytes = readManySafe(pid, fieldNameAddresses, fieldNameSizes, false, 30000L);
+            long dFields = SystemClock.elapsedRealtime() - tm;
             for (int index = 0; index < fieldCount; index++) {
                 byte[] raw = fieldNameBytes[index];
                 int end = 0;
@@ -577,6 +599,7 @@ final class NativeCapture {
                 pointerEntries++;
             }
             byte[][] recordBytes = readManySafe(pid, java.util.Arrays.copyOf(recordAddresses, pointerEntries), java.util.Arrays.copyOf(recordLengths, pointerEntries), true, 90000L);
+            long dRecords = SystemClock.elapsedRealtime() - tm;
             for (int at = 0; at < pointerEntries; at++) {
                 byte[] record = recordBytes[at];
                 if (record == null) { skippedCounts[0]++; continue; }
@@ -599,35 +622,54 @@ final class NativeCapture {
             long[] pointerArray = new long[namePointers.size()];
             int pointerCount = 0;
             for (Long pointer : namePointers) pointerArray[pointerCount++] = pointer;
-            long[] lengthAddresses = new long[pointerCount];
-            int[] lengthSizes = new int[pointerCount];
+            // Prefab names are almost always shorter than 80 UTF-16 characters.
+            // Read the length and characters together; only unusual/long names
+            // fall back to the exact length pass. This removes a whole round of
+            // 100+ scattered range reads from every capture.
+            long[] nameAddresses = new long[pointerCount];
+            int[] nameSizes = new int[pointerCount];
             for (int index = 0; index < pointerCount; index++) {
-                lengthAddresses[index] = pointerArray[index] + 16L;
-                lengthSizes[index] = 4;
+                nameAddresses[index] = pointerArray[index] + 16L;
+                nameSizes[index] = 4 + 80 * 2;
             }
-            byte[][] lengthBytes = readManySafe(pid, lengthAddresses, lengthSizes, true, 90000L);
-            ArrayList<Integer> validIndexes = new ArrayList<>();
-            for (int index = 0; index < pointerCount; index++) {
-                byte[] length = lengthBytes[index];
-                if (length == null) continue;
-                int characters = readInt(length, 0);
-                if (characters > 0 && characters <= 160) validIndexes.add(index);
-            }
-            int[] validPointerIndexes = new int[validIndexes.size()];
-            long[] bodyAddresses = new long[validIndexes.size()];
-            int[] bodySizes = new int[validIndexes.size()];
-            for (int at = 0; at < validIndexes.size(); at++) {
-                int index = validIndexes.get(at);
-                validPointerIndexes[at] = index;
-                byte[] length = lengthBytes[index];
-                bodyAddresses[at] = pointerArray[index] + 20L;
-                bodySizes[at] = readInt(length, 0) * 2;
-            }
-            byte[][] bodyBytes = readManySafe(pid, bodyAddresses, bodySizes, true, 90000L);
+            byte[][] rawNames = readManySafe(pid, nameAddresses, nameSizes, true, 90000L);
             Map<Long, String> names = new HashMap<>();
-            for (int at = 0; at < bodyBytes.length; at++) {
-                if (bodyBytes[at] != null) names.put(pointerArray[validPointerIndexes[at]], new String(bodyBytes[at], StandardCharsets.UTF_16LE));
+            ArrayList<Long> unresolvedNames = new ArrayList<>();
+            for (int index = 0; index < pointerCount; index++) {
+                byte[] raw = rawNames[index];
+                if (raw == null) { unresolvedNames.add(pointerArray[index]); continue; }
+                int characters = readInt(raw, 0);
+                if (characters > 0 && characters <= 80 && raw.length >= 4 + characters * 2) {
+                    names.put(pointerArray[index], new String(raw, 4, characters * 2, StandardCharsets.UTF_16LE));
+                } else if (characters > 80 && characters <= 160) {
+                    unresolvedNames.add(pointerArray[index]);
+                }
             }
+            if (!unresolvedNames.isEmpty()) {
+                long[] lengthAddresses = new long[unresolvedNames.size()];
+                int[] lengthSizes = new int[unresolvedNames.size()];
+                for (int index = 0; index < unresolvedNames.size(); index++) { lengthAddresses[index] = unresolvedNames.get(index) + 16L; lengthSizes[index] = 4; }
+                byte[][] lengthBytes = readManySafe(pid, lengthAddresses, lengthSizes, true, 90000L);
+                ArrayList<Integer> validIndexes = new ArrayList<>();
+                for (int index = 0; index < lengthBytes.length; index++) {
+                    byte[] length = lengthBytes[index];
+                    if (length == null) continue;
+                    int characters = readInt(length, 0);
+                    if (characters > 0 && characters <= 160) validIndexes.add(index);
+                }
+                long[] bodyAddresses = new long[validIndexes.size()];
+                int[] bodySizes = new int[validIndexes.size()];
+                for (int at = 0; at < validIndexes.size(); at++) {
+                    int index = validIndexes.get(at);
+                    bodyAddresses[at] = unresolvedNames.get(index) + 20L;
+                    bodySizes[at] = readInt(lengthBytes[index], 0) * 2;
+                }
+                byte[][] bodyBytes = readManySafe(pid, bodyAddresses, bodySizes, true, 90000L);
+                for (int at = 0; at < bodyBytes.length; at++) {
+                    if (bodyBytes[at] != null) names.put(unresolvedNames.get(validIndexes.get(at)), new String(bodyBytes[at], StandardCharsets.UTF_16LE));
+                }
+            }
+            long dNames = SystemClock.elapsedRealtime() - tm;
             for (PrefabRecord record : records) {
                 String prefab = names.get(record.namePointer);
                 if (prefab == null || !prefab.matches("[A-Za-z0-9_./-]{1,160}")) { skippedCounts[4]++; continue; }
@@ -648,6 +690,7 @@ final class NativeCapture {
                 entities.put(entity);
                 accepted++;
             }
+            Log.i(TAG, "PREFAB_TIMING manager=" + dManager + " fields=" + dFields + " records=" + dRecords + " names=" + dNames + " total=" + (SystemClock.elapsedRealtime() - tw));
         }
         JSONObject container = new JSONObject();
         container.put("name", "WorldPrefabManager.data");

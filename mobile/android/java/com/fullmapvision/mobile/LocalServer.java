@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 final class LocalServer {
     static final int DEFAULT_PORT = 47832;
-    private static final String VERSION = "0.6.3";
+    private static final String VERSION = "0.6.4";
     private final Context context;
     private final int preferredPort;
     private ServerSocket serverSocket;

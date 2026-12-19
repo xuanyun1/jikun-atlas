@@ -89,6 +89,14 @@ final class RootShell {
 
     static Result exec(String command, long timeoutMs) throws IOException {
         requireReadOnly(command);
+        Session session = SESSION.get();
+        if (session != null) {
+            try {
+                return session.execText(command, timeoutMs);
+            } catch (IOException error) {
+                closeCurrentSession();
+            }
+        }
         return execute(command, timeoutMs);
     }
 
@@ -329,6 +337,42 @@ final class RootShell {
                 return Base64.getDecoder().decode(encoded.toString());
             } catch (IllegalArgumentException error) {
                 throw new IOException("Root 会话返回无效数据", error);
+            }
+        }
+
+        /**
+         * Runs one already-whitelisted read-only command in the warm shell and
+         * returns its standard output plus the subshell exit code. The probe
+         * script and /proc maps no longer need a fresh su process each time.
+         */
+        private synchronized Result execText(String command, long timeoutMs) throws IOException {
+            if (closed) throw new IOException("Root 会话已关闭");
+            String marker = "__FMV_TEXT_DONE_" + System.nanoTime() + "__";
+            send("(\n" + command + "\n)\necho '" + marker + "='$?\n");
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            StringBuilder output = new StringBuilder();
+            while (true) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0L) throw new IOException("Root 会话命令超时");
+                String line;
+                try {
+                    line = lines.poll(remaining, TimeUnit.NANOSECONDS);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Root 会话被中断", error);
+                }
+                if (line == null) throw new IOException("Root 会话命令超时");
+                if (SESSION_EOF.equals(line)) throw new IOException("Root 会话已退出");
+                if (line.startsWith(marker + "=")) {
+                    int exitCode;
+                    try {
+                        exitCode = Integer.parseInt(line.substring(marker.length() + 1));
+                    } catch (NumberFormatException error) {
+                        exitCode = 1;
+                    }
+                    return new Result(exitCode, output.toString().getBytes(StandardCharsets.UTF_8), "");
+                }
+                output.append(line).append('\n');
             }
         }
 

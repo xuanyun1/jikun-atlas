@@ -74,10 +74,17 @@ difficulty=$(i $(a "$level" 88))
 printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$height" "$world" "$room" "$complex" "$leveltype" "$mapid" "$iscave" "$sandbox" "$master" "$playmodel" "$difficulty"
 `;
   async function probe() {
-    let result;try{result=await invoke(['exec-out','su','-c',script],65536);}catch(error){if(error.code===43)throw waiting('游戏进程已退出','GAME_NOT_RUNNING');if(error.code===42)throw waiting('等待地图加载完成');throw Object.assign(Error('只读探测失败，请确认设备仍已开启 Root：'+(error.stderr?.toString().trim()||error.message)),{code:'PROBE_FAILED'});}
-    const output=result.stdout.toString(),exit=output.match(/PROBE_EXIT=(\d+)/);
-    if(exit?.[1]==='43')throw waiting('等待游戏启动','GAME_NOT_RUNNING');
-    if(exit?.[1]==='42')throw waiting('等待地图加载完成');
+    let output=null,exitCode=null;
+    if(typeof reader.execText==='function'){
+      try{const fast=await reader.execText(script,60000);output=fast.stdout.toString();const marker=output.match(/PROBE_EXIT=(\d+)/);exitCode=marker?Number(marker[1]):fast.exitCode;}catch{output=null;}
+    }
+    if(output===null||(exitCode!==0&&exitCode!==42&&exitCode!==43)){
+      let result;try{result=await invoke(['exec-out','su','-c',script],65536);}catch(error){if(error.code===43)throw waiting('游戏进程已退出','GAME_NOT_RUNNING');if(error.code===42)throw waiting('等待地图加载完成');throw Object.assign(Error('只读探测失败，请确认设备仍已开启 Root：'+(error.stderr?.toString().trim()||error.message)),{code:'PROBE_FAILED'});}
+      output=result.stdout.toString();const marker=output.match(/PROBE_EXIT=(\d+)/);exitCode=marker?Number(marker[1]):0;
+    }
+    if(exitCode===43)throw waiting('等待游戏启动','GAME_NOT_RUNNING');
+    if(exitCode===42)throw waiting('等待地图加载完成');
+    if(exitCode!==0)throw Object.assign(waiting('只读探测失败（退出码 '+exitCode+'）','PROBE_FAILED'),{probeOutput:output.slice(0,600)});
     const values=output.replace(/PROBE_EXIT=\d+/,'').trim().split(/\s+/);
     if(values.length!==18||values.some(v=>!/^\d+$/.test(v)))throw Object.assign(waiting('地图指针尚未稳定'),{probeOutput:result.stdout.toString().slice(0,600)});
     const [app,data,level,info,bounds,count,width,height,world,room,complex,levelType,worldMapId,isCave,personalSandboxId,master,curPlayModel,difficulty]=values.map(BigInt);
