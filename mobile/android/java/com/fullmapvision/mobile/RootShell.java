@@ -37,6 +37,33 @@ final class RootShell {
             "/data/adb/apd/su", "/data/adb/ap/bin/su"
     };
     static final String[] KERNELSU_PACKAGES = {"me.weishu.kernelsu", "com.rifsxd.ksunext"};
+    private static final String[] MAGISK_PACKAGES = {"com.topjohnwu.magisk"};
+    private static final String[] APATCH_PACKAGES = {"me.bmax.apatch"};
+
+    static String managerPackage(Context context) {
+        for (String packageName : KERNELSU_PACKAGES) {
+            try {
+                context.getPackageManager().getPackageInfo(packageName, 0);
+                return packageName;
+            } catch (Exception ignored) {
+            }
+        }
+        for (String packageName : MAGISK_PACKAGES) {
+            try {
+                context.getPackageManager().getPackageInfo(packageName, 0);
+                return packageName;
+            } catch (Exception ignored) {
+            }
+        }
+        for (String packageName : APATCH_PACKAGES) {
+            try {
+                context.getPackageManager().getPackageInfo(packageName, 0);
+                return packageName;
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
 
     // A capture performs hundreds of small pointer/object reads. Starting a new
     // su process for every dd call dominated capture time, so once a working su
@@ -76,12 +103,11 @@ final class RootShell {
      * show the right instructions and open it directly.
      */
     static String rootManager(Context context) {
-        for (String packageName : KERNELSU_PACKAGES) {
-            try {
-                context.getPackageManager().getPackageInfo(packageName, 0);
-                return "kernelsu";
-            } catch (Exception ignored) {
-            }
+        String packageName = managerPackage(context);
+        if (packageName != null) {
+            for (String name : KERNELSU_PACKAGES) if (name.equals(packageName)) return "kernelsu";
+            for (String name : MAGISK_PACKAGES) if (name.equals(packageName)) return "magisk";
+            for (String name : APATCH_PACKAGES) if (name.equals(packageName)) return "apatch";
         }
         if (new File("/system/xbin/dusk").exists() || new File("/system/bin/dusk").exists()) return "kernelsu";
         return hasSu() ? "su" : null;

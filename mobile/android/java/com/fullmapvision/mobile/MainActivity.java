@@ -337,21 +337,20 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean openRootManager() {
-            for (String packageName : RootShell.KERNELSU_PACKAGES) {
-                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
-                if (launch == null) continue;
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                final Intent intent = launch;
-                runOnUiThread(() -> {
-                    try {
-                        startActivity(intent);
-                    } catch (Exception error) {
-                        Toast.makeText(MainActivity.this, "无法打开 KernelSU，请手动打开 KernelSU 授权", Toast.LENGTH_SHORT).show();
-                    }
-                });
-                return true;
-            }
-            return false;
+            String packageName = RootShell.managerPackage(MainActivity.this);
+            if (packageName == null) return false;
+            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+            if (launch == null) return false;
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            final Intent intent = launch;
+            runOnUiThread(() -> {
+                try {
+                    startActivity(intent);
+                } catch (Exception error) {
+                    Toast.makeText(MainActivity.this, "无法打开 Root 管理器，请手动打开授权", Toast.LENGTH_SHORT).show();
+                }
+            });
+            return true;
         }
     }
 

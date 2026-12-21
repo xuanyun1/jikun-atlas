@@ -14,7 +14,6 @@
   const LAST_KEY = 'fullmapvision.mobile.last';
   const MINI_KEY = 'fullmapvision.mobile.mini';
   const ARCHIVE_ORDER_KEY = 'fullmapvision.mobile.archiveOrder.v1';
-
   /* ---------- Contextual, illustrated help tips ---------- */
   function tipSvg(body) {
     return `<svg viewBox="0 0 320 148" xmlns="http://www.w3.org/2000/svg" role="presentation">${body}</svg>`;
@@ -630,6 +629,8 @@
   function navigateBack() {
     const modal = $('modal');
     if (modal?.open) { modal.close(); return true; }
+    const readme = $('readme-dialog');
+    if (readme?.open) { readme.close(); return true; }
     if (closeHelpTip(false)) return true;
     if (state.libraryEditing && activeSheet === 'sheet-library') { state.libraryEditing = false; renderArchives(); return true; }
     if (activeSheet === 'sheet-help' && helpReturnSheet) { const back = helpReturnSheet; helpReturnSheet = null; openSheet(back); return true; }
@@ -1640,16 +1641,20 @@
     if (nativeBridge) {
       hint.hidden = false;
       const structure = profile?.label ? `当前结构：${profile.label}${profile.verified === false ? '（结构尚未在手机上实测）' : ''}。` : '';
-      const kernelSu = status?.capture?.rootManager === 'kernelsu';
-      const rootNote = kernelSu
-        ? (status?.capture?.rootDetected === true
-          ? '已检测到 KernelSU 授权。若读取仍提示未授权，请打开 KernelSU → 超级用户 → 荒野图志，确认超级用户开关已开启。'
-          : '检测到 KernelSU。MuMu 安卓 15 需要手动授权：打开 KernelSU → 超级用户 → 荒野图志 → 开启超级用户，再返回点读取。')
-        : status?.capture?.rootDetected === false
-          ? '未检测到 su 命令，请确认手机已 Root；点击读取时会再次检查并请求授权。'
-          : '读取需要 Root 权限，首次点击会请求授权。';
+      const managerNames = { kernelsu: 'KernelSU', magisk: 'Magisk', apatch: 'APatch' };
+      const managerName = managerNames[status?.capture?.rootManager] || null;
+      const suCommandFound = status?.capture?.rootDetected === true;
+      const rootNote = managerName
+        ? (suCommandFound
+          ? `检测到 ${managerName} 与 su 命令；是否已授权会在点击读取时验证。若提示未授权，请打开 ${managerName} → 超级用户 → 荒野图志，确认已允许本应用。`
+          : `检测到 ${managerName}，但未找到 su 命令。请先在 ${managerName} → 超级用户 → 荒野图志中开启授权，再返回点击读取。`)
+        : suCommandFound
+          ? '检测到 su 命令；是否已授权会在点击读取时验证。若提示未授权，请在 Root 管理器中允许本应用。'
+          : '未检测到 su 命令，请确认手机已 Root；点击读取时会再次检查并请求授权。';
       hint.textContent = `进入目标地图后点「${scanLabel}」。${rootNote}${structure}${modeNote}`;
-      $('root-manager-button').hidden = !kernelSu;
+      const managerButton = $('root-manager-button');
+      managerButton.hidden = !managerName;
+      if (managerName) managerButton.textContent = `打开 ${managerName} 授权`;
     } else if (status) {
       hint.hidden = false;
       hint.textContent = serverAvailable
@@ -1705,15 +1710,18 @@
       await refreshArchives();
       const found = state.archives.find(item => item.id === archiveId);
       const layer = found?.layers.find(item => item.id === map.id) || found?.layers[0];
+      if (found && layer) {
+        await openArchiveLayer(found, layer);
+      }
       libraryNotice(`采集完成：${map.width} × ${map.height} 格，${num(map.entities.length)} 个物件，用时 ${((Date.now() - started) / 1000).toFixed(1)} 秒。`);
       toast('采集完成，结果已保存在本机');
-      if (found && layer) await openArchiveLayer(found, layer);
     } catch (error) {
       const rootManager = state.capture.status?.capture?.rootManager;
+      const managerName = ({ kernelsu: 'KernelSU', magisk: 'Magisk', apatch: 'APatch' })[rootManager];
       const detail = (error.code === 'ROOT_REQUIRED' || error.code === 'ROOT_UNAVAILABLE')
         ? (nativeBridge
-            ? (rootManager === 'kernelsu'
-              ? 'KernelSU 尚未授权本应用。请打开 KernelSU → 超级用户 → 荒野图志 → 开启超级用户，再返回点击读取。'
+            ? (managerName
+              ? `${managerName} 尚未向本应用授予 su 权限。请打开 ${managerName} → 超级用户 → 荒野图志 → 开启超级用户，再返回点击读取。`
               : '未获得 Root 权限或未找到可用的 su，请确认手机已 Root 并允许本应用授权。')
             : '需要以 root 运行本机采集服务（Termux 中执行 su -c）。')
         : errorText(error);
@@ -1788,9 +1796,9 @@
     $('scan-button').addEventListener('click', scanDevice);
     $('empty-scan').addEventListener('click', scanDevice);
     $('native-scan').addEventListener('click', scanDevice);
-    $('root-manager-button').addEventListener('click', () => {
-      if (!nativeBridge?.openRootManager?.()) toast('未找到 KernelSU，请手动打开 KernelSU 授权');
-    });
+  $('root-manager-button').addEventListener('click', () => {
+    if (!nativeBridge?.openRootManager?.()) toast('未找到 Root 管理器，请手动打开授权');
+  });
     $('mini-toggle').addEventListener('click', toggleMini);
     $('system-pip').addEventListener('click', () => nativeBridge?.enterPictureInPicture?.());
     $('native-settings-button').addEventListener('click', () => nativeBridge?.openCaptureSettings?.());
@@ -1868,10 +1876,13 @@
     updateNetBadge();
     renderSourceFilter();
     applyInstallUi();
-    await Promise.allSettled([loadCaptureStatus(), loadArt(), refreshArchives({ autoOpen: true }).catch(error => { toast(errorText(error)); })]);
+    await Promise.allSettled([loadCaptureStatus(), loadArt(), refreshArchives().catch(error => { toast(errorText(error)); })]);
     if (!state.map) openSheet('sheet-library');
     renderDisplay();
     registerServiceWorker();
   }
+  $('open-readme').addEventListener('click', () => $('readme-dialog').showModal());
+  $('readme-close').addEventListener('click', () => $('readme-dialog').close());
+  $('readme-close-bottom').addEventListener('click', () => $('readme-dialog').close());
   init();
 })();

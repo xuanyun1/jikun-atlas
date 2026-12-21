@@ -911,3 +911,30 @@ body {
   .sheet.sheet-compact { top: auto; height: auto; max-height: min(64dvh, 540px); border: 1px solid var(--line); border-bottom: 0; border-radius: 20px 20px 0 0; }
   .sheet-body { width: 100%; max-width: 820px; margin-left: auto; margin-right: auto; }
 }
+
+/* README notice: an optional reader entry, never a gate. */
+.readme-dialog { width: min(560px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-2); }
+.readme-dialog::backdrop { background: rgba(17, 27, 34, .65); }
+.readme-inner { display: flex; flex-direction: column; max-height: calc(100dvh - 26px); }
+.readme-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 20px 14px; background: linear-gradient(135deg, #effaf7, #edf5ff); border-bottom: 1px solid var(--line); }
+.readme-eyebrow { display: block; margin-bottom: 5px; color: #c62828; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.readme-head h2 { margin: 0 0 7px; font-size: 20px; line-height: 1.35; color: #8b1e1e; }
+.readme-head p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.readme-close { flex: 0 0 auto; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: #fff; color: #31546c; font-size: 22px; line-height: 1; }
+.readme-body { display: grid; gap: 8px; padding: 13px 20px 2px; overflow: auto; overscroll-behavior: contain; }
+.readme-body section { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.readme-body h3 { margin: 0 0 4px; color: #22485c; font-size: 13px; }
+.readme-body p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.readme-actions { display: flex; justify-content: flex-end; padding: 13px 20px 18px; }
+.readme-action { min-height: 44px; padding: 0 22px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-size: 15px; font-weight: 700; box-shadow: var(--shadow-1); }
+.readme-action:active { filter: brightness(.95); }
+.readme-hint { margin: 10px 0 0; color: #f2fffd; font-size: 12px; line-height: 1.6; }
+.readme-inline-link { display: inline-flex; align-items: center; margin-left: 4px; padding: 2px 10px 3px; border: 1px solid #ffb1a8; border-radius: 999px; background: #c62828; color: #fff; font: inherit; font-weight: 800; line-height: 1.5; text-decoration: none; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); }
+.readme-inline-link:hover { background: #a91f1f; }
+@media (max-width: 380px) {
+  .readme-head { padding: 16px 14px 11px; }
+  .readme-head h2 { font-size: 18px; }
+  .readme-body { padding: 11px 14px 2px; }
+  .readme-actions { padding: 11px 14px 15px; }
+  .readme-action { width: 100%; }
+}

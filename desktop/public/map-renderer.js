@@ -18,7 +18,11 @@
     function patch(scene,x,y,w,h,resolution,textures=true){
       const {map}=scene,c=make(w*resolution,h*resolution),ctx=c.getContext('2d');ctx.drawImage(scene.terrain,x,y,w,h,0,0,c.width,c.height);if(!textures)return c;
       ctx.scale(c.width/w,c.height/h);ctx.translate(-x,-y);const paths=new Map();
-      for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++){const code=map.tiles[(map.height-1-yy)*map.width+xx];if(!paths.has(code))paths.set(code,new Path2D());paths.get(code).rect(xx,yy,1.01,1.01);}
+      // Merge adjacent cells with the same ground into one path rectangle.
+      // Large underground maps have hundreds of thousands of tiles but only a
+      // few thousand horizontal runs; one rect per tile made the first
+      // overview draw block the WebView for tens of seconds.
+      for(let yy=y;yy<y+h;yy++){const row=(map.height-1-yy)*map.width;let xx=x;while(xx<x+w){const code=map.tiles[row+xx];let end=xx+1;while(end<x+w&&map.tiles[row+end]===code)end++;let path=paths.get(code);if(!path){path=new Path2D();paths.set(code,path);}path.rect(xx,yy,end-xx,1.01);xx=end;}}
       for(const[code,path]of paths){const ground=scene.grounds.get(String(code)),url=ground?.textureUrl,img=imageFor(url);if(!img)continue;const pattern=ctx.createPattern(img,'repeat'),span=map.rendering?.textureTileSpan||ground.tileSpan||32/3.5;pattern.setTransform(new DOMMatrix().scale(span/img.naturalWidth,span/img.naturalHeight));ctx.fillStyle=pattern;ctx.fill(path);}return c;
     }
     function scheduleDetails(scene){

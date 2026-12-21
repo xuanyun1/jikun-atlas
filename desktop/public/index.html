@@ -8,9 +8,9 @@
 <body>
 <header class="topbar">
   <button class="icon-button mobile-nav" id="library-toggle" aria-label="打开存档列表">☰</button>
-  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.6.4</small></span></a>
+  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.6.5</small></span></a>
   <div class="header-note"><span class="status-dot" aria-hidden="true"></span>数据仅保存在本机</div>
-  <div class="header-actions"><select id="scan-device" aria-label="选择扫描设备"><option value="">自动识别当前设备</option></select><button class="button scan-button" id="scan-world"><span class="scan-symbol">⌕</span><span id="scan-button-label">扫描并显示</span></button><button class="button subtle" id="open-help" type="button">帮助</button><button class="help-dot" type="button" data-help="read" aria-label="扫描与导入教程">?</button></div>
+  <div class="header-actions"><select id="scan-device" aria-label="选择扫描设备"><option value="">自动识别当前设备</option></select><button class="button scan-button" id="scan-world"><span class="scan-symbol">⌕</span><span id="scan-button-label">扫描并显示</span></button><button class="button subtle" id="open-readme" type="button">README</button><button class="button subtle" id="open-help" type="button">帮助</button><button class="help-dot" type="button" data-help="read" aria-label="扫描与导入教程">?</button></div>
 </header>
 <main class="workspace">
   <aside class="library-panel" id="library-panel" aria-label="本地存档">
@@ -20,7 +20,7 @@
     <div class="library-manage-row"><button class="button subtle" id="archive-import" type="button">导入存档</button><button class="button subtle" id="archive-edit" type="button" aria-pressed="false">编辑</button><button class="help-dot" type="button" data-help="order" aria-label="存档编辑与排序教程">?</button></div>
     <p class="archive-edit-hint" id="archive-edit-hint" hidden>拖动每条存档左侧手柄排序（也可用方向键）；顺序保存在本机。菜单里可重命名、导出或删除。</p>
     <div id="archive-list" class="archive-list" aria-live="polite"><div class="list-empty">正在读取本地存档…</div></div>
-    <footer class="library-footer"><span class="status-dot"></span>只管理本工具副本，不修改游戏存档<button class="text-button" id="refresh-archives" title="仅刷新本地存档列表">刷新列表</button></footer>
+    <footer class="library-footer"><span class="status-dot"></span>只管理本工具副本，不修改游戏存档<button class="text-button" id="refresh-archives" title="仅刷新本地存档列表">刷新列表</button><button class="text-button" id="open-readme-footer" title="查看 README 使用须知">README</button></footer>
   </aside>
   <section class="map-workspace" aria-label="地图查看器">
 <div class="map-toolbar"><div class="map-heading"><span class="eyebrow">当前存档</span><h2 id="map-title">选择一份存档，开始探索</h2><p id="map-subtitle">或主动扫描设备当前已进入的地图</p></div><div class="map-toolbar-actions"><button class="button subtle" id="export-png" title="导出完整当前图层、所选标记及图例，并在 PNG 内嵌可由手机版/网页版导入的存档 JSON" disabled>导出 PNG</button><button class="help-dot" type="button" data-help="export" aria-label="图层与导出教程">?</button><button class="button subtle mobile-filter" id="inspector-toggle" aria-expanded="false">筛选物件</button></div></div>
@@ -134,8 +134,29 @@
         <details class="help-faq"><summary>为什么地图上有东西没显示？</summary><p>默认只显示首领、可疑的大理石与基座、绚丽之门、龙蝇刷新点和陷洞类地下入口。其他类型要在筛选里勾选；部分缓存 / 刷新点只表示位置线索，不代表当前存在。</p></details>
         <details class="help-faq"><summary>数据保存在哪里？</summary><p>桌面版保存在本工具目录的 data / .runtime 中，仅在本机；导出的 JSON 或 PNG 可用于备份，或导入手机版。</p></details>
       </section>
-      <p class="help-footer">荒野图志 · 本地只读地图工具 · 不修改游戏文件或存档</p>
+      <p class="help-footer">荒野图志 · 仅供学习、研究与非商业使用 · 禁止盈利、恶意传播及违规用途 · 不修改游戏文件或存档</p>
     </div>
+  </div>
+</dialog>
+
+<dialog class="readme-dialog" id="readme-dialog" aria-labelledby="readme-title" aria-describedby="readme-desc">
+  <div class="readme-inner">
+    <header class="readme-head">
+      <div>
+        <span class="readme-eyebrow">README · 使用声明</span>
+        <h2 id="readme-title">README 使用须知</h2>
+        <p id="readme-desc">本项目为非官方第三方工具，仅供个人学习、技术研究与非商业性技术交流。使用前请了解以下声明与边界。</p>
+      </div>
+      <button class="readme-close" id="readme-close" type="button" aria-label="关闭 README">×</button>
+    </header>
+    <div class="readme-body">
+      <section><h3>风险提示</h3><p>实时采集依赖 Root、ADB 或模拟器调试能力，可能违反游戏服务条款，并涉及账号安全、设备安全和数据风险。请仅在合法、获授权且充分理解风险的环境中学习研究，不要用于任何商业、盈利或危险用途。</p></section>
+      <section><h3>禁止用途</h3><p>严禁将本项目用于盈利、付费分发、恶意传播、冒充官方、虚假宣传、外挂作弊、自动操作、非法采集、破坏系统或侵犯他人权利等违法违规行为。</p></section>
+      <section><h3>只读与本地保存</h3><p>采集只读取游戏进程及 /proc 信息，不修改游戏文件或存档，不注入、不 Hook、不自动操作游戏。地图、存档和导出文件只保存在本机，不上传。</p></section>
+      <section><h3>能力边界</h3><p>地图是采集时的快照；“缓存位置”“刷新点”以及“本次实采”都不能保证物件当前仍然存在或存活。游戏热更后，内存结构可能变化，需要更新适配。</p></section>
+      <section><h3>使用说明</h3><p>完整使用说明、更新记录、使用声明和风险提示见项目 README。此处为摘要，不构成授权或担保；请勿将本项目用于盈利或违法违规活动。如不同意上述限制，请立即停止使用并删除所有副本。</p></section>
+    </div>
+    <div class="readme-actions"><button class="readme-action" id="readme-close-bottom" type="button">知道了</button></div>
   </div>
 </dialog>
 

@@ -393,7 +393,10 @@ canvas.addEventListener('pointerdown',event=>{if(!state.map||event.button!==0)re
 canvas.addEventListener('pointermove',event=>{const p=pointerPosition(event),d=state.drag;if(d&&d.pointer===event.pointerId){if(Math.hypot(p.x-d.x,p.y-d.y)>4)d.moved=true;if(d.moved){state.view.x+=p.x-d.lastX;state.view.y+=p.y-d.lastY;scheduleRender();}d.lastX=p.x;d.lastY=p.y;}else updateHover(event);});
 canvas.addEventListener('pointerup',event=>{const d=state.drag;if(!d||d.pointer!==event.pointerId)return;state.drag=null;renderer.interaction(false);if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);if(!d.moved){const p=pointerPosition(event),e=pick(p.x,p.y);choosePoint(e?e._position:unproject(p.x,p.y),e);renderResults();}});
 canvas.addEventListener('pointercancel',()=>{state.drag=null;renderer.interaction(false);});canvas.addEventListener('pointerleave',()=>$('hover-tooltip').hidden=true);
-document.addEventListener('keydown',event=>{if(/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)||$('archive-dialog').open||$('help-dialog').open)return;if(event.key==='Escape'){openLibrary(false);setInspector(false);}else if(event.key==='/'){event.preventDefault();openLibrary(true);$('archive-search').focus();}else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(1.4);}else if(event.key==='-')zoom(1/1.4);else if(event.key.toLowerCase()==='f')fitMap();});
+document.addEventListener('keydown',event=>{if(/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)||$('readme-dialog').open||$('archive-dialog').open||$('help-dialog').open)return;if(event.key==='Escape'){openLibrary(false);setInspector(false);}else if(event.key==='/'){event.preventDefault();openLibrary(true);$('archive-search').focus();}else if(event.key==='+'||event.key==='='){event.preventDefault();zoom(1.4);}else if(event.key==='-')zoom(1/1.4);else if(event.key.toLowerCase()==='f')fitMap();});
 new ResizeObserver(resize).observe(stage);resize();renderLayerTabs();
-Promise.allSettled([loadArt(),refreshArchives({selectFirst:true}).catch(e=>toast(errorText(e)))]);
+for(const id of ['open-readme','open-readme-footer'])$(id).addEventListener('click',()=>$('readme-dialog').showModal());
+$('readme-close').addEventListener('click',()=>$('readme-dialog').close());
+$('readme-close-bottom').addEventListener('click',()=>$('readme-dialog').close());
+Promise.allSettled([loadArt(),refreshArchives().catch(e=>toast(errorText(e)))]);
 })();
