@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const toadstool=require('../public/entity-toadstool.js');
+const entityLinks=require('../public/entity-links.js');
 const ROOT=path.resolve(__dirname,'..');
 const DEFAULT_DIRECTORY=path.join(ROOT,'data','worlds');
 const safeId=/^[0-9a-f]{24}$/;
@@ -122,7 +123,23 @@ function applyDetails(map,captureResult) {
     if(global.worldId&&global.worldId!==map.source.roomId)throw Error('全局物件数据不属于此世界');
     const combined=[...map.entities],buckets=new Map(),key=(e,x=Math.floor(e.x),z=Math.floor(e.z))=>(e.prefab||e.iconName)+':'+x+':'+z;
     const index=e=>{const k=key(e);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(e);};combined.forEach(index);
-    for(const e of global.entities||[]){let existing;for(let dx=-1;dx<=1&&!existing;dx++)for(let dz=-1;dz<=1&&!existing;dz++)existing=(buckets.get(key(e,Math.floor(e.x)+dx,Math.floor(e.z)+dz))||[]).find(other=>Math.hypot(other.x-e.x,other.z-e.z)<.35);if(!existing){existing={...e};combined.push(existing);index(existing);}
+    const worldEntities=global.entities||[];
+    // A big tentacle can switch between tentacle_pillar and tentacle_pillar_hole
+    // at runtime. Treat both prefabs as the same fixed-link family when matching
+    // a scene observation to its global cache record, keeping the scene state.
+    const matchGlobal=e=>{
+      const family=entityLinks.familyFor(e.prefab),prefabs=family?family.prefabs:[e.prefab||e.iconName];
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const prefab of prefabs){
+        const match=(buckets.get(prefab+':'+(Math.floor(e.x)+dx)+':'+(Math.floor(e.z)+dz))||[]).find(other=>Math.hypot(other.x-e.x,other.z-e.z)<.35);
+        if(match)return match;
+      }
+      return null;
+    };
+    for(let order=0;order<worldEntities.length;order++){
+      const e=worldEntities[order];let existing=matchGlobal(e);if(!existing){existing={...e};combined.push(existing);index(existing);}
+      // Keep the global prefab order even when a scene entity was merged first;
+      // the teleport-link helper relies on it to pair fixed wormhole/tentacle links.
+      if(entityLinks.isLinkable(e.prefab))existing.prefabOrder=order;
       if(e.prefab==='toadstool_cap'){
         existing.toadstoolState=e.toadstoolState||toadstool.stateFromScale(e.toadstoolScale);
         existing.toadstoolScale=e.toadstoolScale||null;

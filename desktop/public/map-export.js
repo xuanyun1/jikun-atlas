@@ -221,7 +221,8 @@
     ctx.font=`18px ${FONT}`;ctx.fillStyle='#627265';
     const shieldCounts=new Map();for(const entity of snapshot.visibleEntities||[]){const badge=entity._shield?.badge;if(badge)shieldCounts.set(badge,(shieldCounts.get(badge)||0)+1);}
     const shieldSummary=[...shieldCounts].map(([badge,count])=>`${badge}×${count}`).join('、');
-    const filter=[snapshot.sourceLabel||'全部来源',shieldSummary?`元素盾：${shieldSummary}`:''].filter(Boolean).join(' · ');
+    const visible=new Set(snapshot.visibleEntities||[]),linkCount=(Array.isArray(snapshot.links)?snapshot.links:[]).filter(link=>visible.has(link.a)&&visible.has(link.b)).length;
+    const filter=[snapshot.sourceLabel||'全部来源',shieldSummary?`元素盾：${shieldSummary}`:'',linkCount?`固定连接 ${linkCount} 组（彩色虚线）`:''].filter(Boolean).join(' · ');
     ctx.fillText(filter,margin,layout.legendTop+38,width-margin*2);
     ctx.strokeStyle='#d9dfd2';ctx.lineWidth=1;
     for(const row of layout.rows)for(let column=0;column<row.items.length;column++){

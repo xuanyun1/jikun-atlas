@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light">
 <title>荒野图志 · 存档地图工作台</title><link rel="stylesheet" href="/styles.css">
-<script src="/entity-catalog.js" defer></script><script src="/entity-shields.js" defer></script><script src="/entity-groups.js" defer></script><script src="/entity-sources.js" defer></script><script src="/entity-custom-names.js" defer></script><script src="/entity-toadstool.js" defer></script><script src="/map-render-index.js" defer></script><script src="/map-renderer.js" defer></script><script src="/map-export.js" defer></script><script src="/app.js" defer></script>
+<script src="/entity-catalog.js" defer></script><script src="/entity-shields.js" defer></script><script src="/entity-groups.js" defer></script><script src="/entity-sources.js" defer></script><script src="/entity-custom-names.js" defer></script><script src="/entity-toadstool.js" defer></script><script src="/entity-links.js" defer></script><script src="/map-render-index.js" defer></script><script src="/map-renderer.js" defer></script><script src="/map-export.js" defer></script><script src="/app.js" defer></script>
 </head>
 <body>
 <header class="topbar">
   <button class="icon-button mobile-nav" id="library-toggle" aria-label="打开存档列表">☰</button>
-  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.6.6</small></span></a>
+  <a class="brand" href="/" aria-label="荒野图志首页"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><span><strong>荒野图志</strong><small>存档地图工作台 · v0.6.7</small></span></a>
   <div class="header-note"><span class="status-dot" aria-hidden="true"></span>数据仅保存在本机</div>
   <div class="header-actions"><select id="scan-device" aria-label="选择扫描设备"><option value="">自动识别当前设备</option></select><button class="button scan-button" id="scan-world"><span class="scan-symbol">⌕</span><span id="scan-button-label">扫描并显示</span></button><button class="button subtle" id="open-readme" type="button">README</button><button class="button subtle" id="open-help" type="button">帮助</button><button class="help-dot" type="button" data-help="read" aria-label="扫描与导入教程">?</button></div>
 </header>
@@ -92,6 +92,7 @@
           <li><b>勾选：</b>点复选框显示该类标记；已选类型始终排在最前面。再点一次就隐藏。</li>
           <li><b>分类和批量：</b>分类标签可以整类开关；下方还有「恢复默认 / 全选 / 清空」。</li>
           <li><b>来源：</b>「已加载场景」只包含角色附近当前已加载的对象，所以看起来常是地图上的一小圈；「全局缓存」包含远处物件、刷新点与预置位置，数量通常更多，但不代表现在仍存在或存活。来源按钮会显示当前地图各来源的记录数。</li>
+          <li><b>固定连线：</b>同时显示成对的两端时，虫洞、大触手与硕大的泥坑之间会用不同颜色的虚线标出固定连接，同色为一组；点选一端会在详情里显示另一端坐标。连线按固定配对顺序推断，不是实时传送目标。</li>
           <li><b>自定义命名：</b>点类型右侧「命名」（含多个内部变体的类型请在详情里命名），或点地图物件后在详情里点「自定义名称」，可以为大多数物件改名，尤其适合图鉴仍显示“未识别物件”的标识。蟾蜍坑状态由系统按全局缩放推断区分，不参与自定义命名。名称只保存在本机；清空并保存即恢复默认。导出的 PNG 会按当前名称绘制，导出的 JSON 不包含本机自定义名称。</li>
           <li><b>蟾蜍坑状态：</b>毒菌蟾蜍的刷新坑会区分为「毒菌蟾蜍」（推断已刷新）、「蟾蜍空坑」和「蟾蜍坑（状态未知）」；已刷新的坑默认勾选，空坑与未知坑默认隐藏，可在「特殊地标」中开启。状态来自客户端全局缓存缩放值，可能滞后，请以游戏内实际为准。</li>
           <li><b>定位：</b>点下方「已选物件」中的任意一项，地图会居中并显示坐标。</li>

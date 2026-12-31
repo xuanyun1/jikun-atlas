@@ -135,7 +135,7 @@ function createApp(options = {}) {
           let catalog = [];
           const diagnostics = [];
           try { catalog = await maps.listMaps(); } catch (e) { diagnostics.push(e.message); }
-      return json(res, 200, { app: APP, version: '0.6.6', ready: catalog.length > 0, templateCount: catalog.length, resourceSource, diagnostics, ...(maps.getStatus ? { catalog: maps.getStatus() } : {}) });
+      return json(res, 200, { app: APP, version: '0.6.7', ready: catalog.length > 0, templateCount: catalog.length, resourceSource, diagnostics, ...(maps.getStatus ? { catalog: maps.getStatus() } : {}) });
         }
         if (pathname === '/api/devices' || pathname === '/api/rescan') return json(res, 200, snapshots.decorateDevices(await scan(pathname === '/api/rescan')));
         if (pathname === '/api/snapshots') return json(res, 200, {worlds:snapshots.listSnapshots()});
@@ -168,7 +168,7 @@ function createApp(options = {}) {
         return json(res, 404, { error: 'NOT_FOUND', message: '接口不存在。' });
       }
       if (!['GET','HEAD'].includes(req.method)) return json(res, 405, { error: 'METHOD_NOT_ALLOWED', message: '不支持该请求方式。' });
-      const allowed = { '/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js', '/map-render-index.js':'map-render-index.js','/map-renderer.js':'map-renderer.js','/map-export.js':'map-export.js','/entity-groups.js':'entity-groups.js', '/entity-sources.js':'entity-sources.js', '/entity-custom-names.js':'entity-custom-names.js', '/entity-toadstool.js':'entity-toadstool.js', '/entity-filter-policy.js':'entity-filter-policy.js','/entity-catalog.js':'entity-catalog.js', '/entity-shields.js':'entity-shields.js', '/styles.css': 'styles.css', '/favicon.ico': null };
+      const allowed = { '/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js', '/map-render-index.js':'map-render-index.js','/map-renderer.js':'map-renderer.js','/map-export.js':'map-export.js','/entity-groups.js':'entity-groups.js', '/entity-sources.js':'entity-sources.js', '/entity-custom-names.js':'entity-custom-names.js', '/entity-toadstool.js':'entity-toadstool.js', '/entity-links.js':'entity-links.js', '/entity-filter-policy.js':'entity-filter-policy.js','/entity-catalog.js':'entity-catalog.js', '/entity-shields.js':'entity-shields.js', '/styles.css': 'styles.css', '/favicon.ico': null };
       if(pathname.startsWith('/game-assets/')) {
         const relative=pathname.slice('/game-assets/'.length);
         if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'||!/^[a-zA-Z0-9_.-]+$/.test(part))||!/[.](?:png|webp|jpg|json)$/.test(relative))return json(res,404,{error:'NOT_FOUND',message:'文件不存在。'});

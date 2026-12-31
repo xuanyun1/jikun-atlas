@@ -38,6 +38,24 @@
       const url=iconUrl(entity._descriptor?.iconName||entity.iconName||entity.prefab),boss=/boss/.test(entity._descriptor?.category||entity.category||''),live=entity.observationType==='current-scan'||entity.source==='loaded-scene-object',size=boss?29:25,key=[url||'',boss,live].join('|');
       if(stamps.has(key))return stamps.get(key);const c=make(68,68),ctx=c.getContext('2d'),img=imageFor(url);ctx.scale(2,2);ctx.beginPath();ctx.arc(17,17,size/2+2,0,Math.PI*2);ctx.fillStyle=live?'rgba(105,208,154,.72)':'rgba(23,31,29,.76)';ctx.fill();if(img){const scale=Math.min(size/img.naturalWidth,size/img.naturalHeight);ctx.drawImage(img,17-img.naturalWidth*scale/2,17-img.naturalHeight*scale/2,img.naturalWidth*scale,img.naturalHeight*scale);}else{ctx.fillStyle=boss?'#f5a46b':'#e5d59d';ctx.beginPath();ctx.arc(17,17,5,0,Math.PI*2);ctx.fill();}stamps.set(key,c);return c;
     }
+    function drawLinks(ctx,scene,v,links,entities){
+      if(!Array.isArray(links)||!links.length)return;
+      const shown=new Set(Array.isArray(entities)?entities:[]),active=links.filter(link=>shown.has(link.a)&&shown.has(link.b));
+      if(!active.length)return;
+      const scale=v.scale,dash=[9/scale,6/scale];
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+      for(const link of active){
+        const a=link.a?._position,b=link.b?._position;if(!a||!b)continue;
+        const ax=a.tileX,ay=scene.map.height-a.tileY,bx=b.tileX,by=scene.map.height-b.tileY;
+        if(![ax,ay,bx,by].every(Number.isFinite))continue;
+        ctx.setLineDash(dash);
+        ctx.strokeStyle='rgba(7,16,14,.74)';ctx.lineWidth=6/scale;
+        ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+        ctx.strokeStyle=link.color||'#ffd43b';ctx.lineWidth=3/scale;
+        ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();
+      }
+      ctx.setLineDash([]);ctx.restore();
+    }
     function drawMarkers(ctx,scene,v,entities,layers,labelLimit){
       const labels=new Map(),font='500 11px "Microsoft YaHei UI",system-ui';ctx.textAlign='center';ctx.textBaseline='top';ctx.font=font;let count=0;
       for(const e of entities){const p=e._position,x=v.x+p.tileX*v.scale,y=v.y+(scene.map.height-p.tileY)*v.scale;if(x<-32||y<-32||x>v.width+32||y>v.height+32)continue;ctx.drawImage(stamp(e),x-17,y-17,34,34);
@@ -64,7 +82,7 @@
     }
     function drawRegions(ctx,scene,v){const used=[];ctx.font='600 13px "Microsoft YaHei UI",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';for(const r of scene.regions){if(r.size*v.scale*v.scale<1300)continue;const x=v.x+r.x*v.scale,y=v.y+r.y*v.scale;if(x<0||y<0||x>v.width||y>v.height||used.some(p=>Math.abs(p.x-x)<95&&Math.abs(p.y-y)<34))continue;used.push({x,y});ctx.strokeStyle='rgba(20,30,25,.8)';ctx.lineWidth=4;ctx.strokeText(r.label,x,y);ctx.fillStyle='rgba(239,234,207,.8)';ctx.fillText(r.label,x,y);}}
     function drawGrid(ctx,scene,v){const m=scene.map,step=v.scale>5?8:32;ctx.strokeStyle='rgba(238,230,204,.15)';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=m.width;x+=step){const px=v.x+x*v.scale;if(px<0||px>v.width)continue;ctx.moveTo(px,Math.max(0,v.y));ctx.lineTo(px,Math.min(v.height,v.y+m.height*v.scale));}for(let y=0;y<=m.height;y+=step){const py=v.y+y*v.scale;if(py<0||py>v.height)continue;ctx.moveTo(Math.max(0,v.x),py);ctx.lineTo(Math.min(v.width,v.x+m.width*v.scale),py);}ctx.stroke();}
-    function render(ctx,v,{scene=current,layers,entities=null,exporting=false}={}){
+    function render(ctx,v,{scene=current,layers,entities=null,exporting=false,links=[]}={}){
       if(!scene)return;const m=scene.map;ctx.save();ctx.translate(v.x,v.y);ctx.scale(v.scale,v.scale);ctx.imageSmoothingEnabled=true;
       if(!layers.textures)ctx.drawImage(scene.terrain,0,0,m.width,m.height);else if(exporting){const full=patch(scene,0,0,m.width,m.height,v.scale);ctx.drawImage(full,0,0,m.width,m.height);}else{
         if(!scene.overview)scene.overview=patch(scene,0,0,m.width,m.height,Math.min(4,2048/Math.max(m.width,m.height)));ctx.drawImage(scene.overview,0,0,m.width,m.height);
@@ -72,7 +90,7 @@
           for(let y=y0;y<y1;y+=size)for(let x=x0;x<x1;x+=size){const w=Math.min(size,m.width-x),h=Math.min(size,m.height-y),key=`${scene.version}:${x},${y},${resolution}`,chunk=scene.chunks.get(key);if(chunk)ctx.drawImage(chunk,x,y,w,h);else if(!interacting)pending.push({key,x,y,w,h,resolution});}scene.pending=pending;scheduleDetails(scene);
         }
       }
-      if(layers.routes){ctx.fillStyle='rgba(219,190,132,.6)';ctx.fill(scene.roads);ctx.strokeStyle='#cdb98d';ctx.lineWidth=1.8/v.scale;ctx.stroke(scene.routes);}ctx.restore();if(layers.grid)drawGrid(ctx,scene,v);if(layers.regions)drawRegions(ctx,scene,v);if(exporting)drawMarkers(ctx,scene,v,entities||visible,layers,1200);else drawMarkerLayer(ctx,scene,v,layers);
+      if(layers.routes){ctx.fillStyle='rgba(219,190,132,.6)';ctx.fill(scene.roads);ctx.strokeStyle='#cdb98d';ctx.lineWidth=1.8/v.scale;ctx.stroke(scene.routes);}drawLinks(ctx,scene,v,links,entities||visible);ctx.restore();if(layers.grid)drawGrid(ctx,scene,v);if(layers.regions)drawRegions(ctx,scene,v);if(exporting)drawMarkers(ctx,scene,v,entities||visible,layers,1200);else drawMarkerLayer(ctx,scene,v,layers);
     }
     function pick(x,y,v){if(!current)return null;const tx=(x-v.x)/v.scale,ty=current.map.height-(y-v.y)/v.scale,radius=23/v.scale;let best=null,distance=23*23;for(const e of spatial.query({left:tx-radius,right:tx+radius,bottom:ty-radius,top:ty+radius})){const p=e._position,d=(v.x+p.tileX*v.scale-x)**2+(v.y+(current.map.height-p.tileY)*v.scale-y)**2;if(d<distance){distance=d;best=e;}}return best;}
     return{setScene,setEntities,render,pick,interaction,settle,assetLoaded,cancel,getScene:()=>current,getVisible:()=>visible};
