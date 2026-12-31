@@ -35,8 +35,8 @@
     function bounds(scene,v,pad=32){return{left:(-v.x-pad)/v.scale,right:(v.width-v.x+pad)/v.scale,bottom:scene.map.height-(v.height-v.y+pad)/v.scale,top:scene.map.height-(-v.y-pad)/v.scale};}
     function candidates(scene,v){return spatial.query(bounds(scene,v));}
     function stamp(entity){
-      const url=iconUrl(entity._descriptor?.iconName||entity.iconName||entity.prefab),boss=/boss/.test(entity._descriptor?.category||entity.category||''),live=entity.observationType==='current-scan'||entity.source==='loaded-scene-object',size=boss?29:25,key=[url||'',boss,live].join('|');
-      if(stamps.has(key))return stamps.get(key);const c=make(68,68),ctx=c.getContext('2d'),img=imageFor(url);ctx.scale(2,2);ctx.beginPath();ctx.arc(17,17,size/2+2,0,Math.PI*2);ctx.fillStyle=live?'rgba(105,208,154,.72)':'rgba(23,31,29,.76)';ctx.fill();if(img){const scale=Math.min(size/img.naturalWidth,size/img.naturalHeight);ctx.drawImage(img,17-img.naturalWidth*scale/2,17-img.naturalHeight*scale/2,img.naturalWidth*scale,img.naturalHeight*scale);}else{ctx.fillStyle=boss?'#f5a46b':'#e5d59d';ctx.beginPath();ctx.arc(17,17,5,0,Math.PI*2);ctx.fill();}stamps.set(key,c);return c;
+      const url=iconUrl(entity._descriptor?.iconName||entity.iconName||entity.prefab),boss=/boss/.test(entity._descriptor?.category||entity.category||''),live=entity.observationType==='current-scan'||entity.source==='loaded-scene-object',highlight=entity._highlight?.key||'',size=boss?29:25,key=[url||'',boss,live,highlight].join('|');
+      if(stamps.has(key))return stamps.get(key);const c=make(68,68),ctx=c.getContext('2d'),img=imageFor(url);ctx.scale(2,2);ctx.beginPath();ctx.arc(17,17,size/2+2,0,Math.PI*2);ctx.fillStyle=highlight?'rgba(201,37,45,.95)':live?'rgba(105,208,154,.72)':'rgba(23,31,29,.76)';ctx.fill();if(highlight){ctx.strokeStyle='rgba(255,224,224,.94)';ctx.lineWidth=1.4;ctx.stroke();}if(img){const scale=Math.min(size/img.naturalWidth,size/img.naturalHeight);ctx.drawImage(img,17-img.naturalWidth*scale/2,17-img.naturalHeight*scale/2,img.naturalWidth*scale,img.naturalHeight*scale);}else{ctx.fillStyle=highlight?'#fff5f5':boss?'#f5a46b':'#e5d59d';ctx.beginPath();ctx.arc(17,17,5,0,Math.PI*2);ctx.fill();}stamps.set(key,c);return c;
     }
     function drawLinks(ctx,scene,v,links,entities){
       if(!Array.isArray(links)||!links.length)return;
@@ -64,21 +64,26 @@
         const rect={x:x-totalW/2,y:y+17,w:totalW,h:18},cells=[];let collides=false;
         for(let gy=Math.floor(rect.y/32);gy<=Math.floor((rect.y+18)/32);gy++)for(let gx=Math.floor(rect.x/128);gx<=Math.floor((rect.x+totalW)/128);gx++){const key=gx+','+gy;cells.push(key);for(const q of labels.get(key)||[])if(q.x<rect.x+totalW&&q.x+q.w>rect.x&&q.y<rect.y+18&&q.y+q.h>rect.y){collides=true;break;}}
         if(collides)continue;for(const key of cells){if(!labels.has(key))labels.set(key,[]);labels.get(key).push(rect);}count++;
-        ctx.fillStyle='rgba(15,24,23,.84)';ctx.fillRect(rect.x,rect.y,w,18);ctx.fillStyle='#f5eed7';ctx.fillText(label,rect.x+w/2,rect.y+2);
+        const highlight=!!e._highlight;ctx.fillStyle=highlight?'rgba(164,28,36,.94)':'rgba(15,24,23,.84)';ctx.fillRect(rect.x,rect.y,w,18);ctx.fillStyle=highlight?'#fff5f5':'#f5eed7';ctx.fillText(label,rect.x+w/2,rect.y+2);
         if(badge){ctx.fillStyle=e._shield.color;ctx.fillRect(rect.x+w+gap,rect.y,badgeW,18);ctx.fillStyle='#fff';ctx.fillText(badge,rect.x+w+gap+badgeW/2,rect.y+2);}
       }
     }
     function drawMarkerLayer(ctx,scene,v,layers){
+      const fixed=!!layers.fixedIcons;
       const fullWidth=scene.map.width*v.scale+160,fullHeight=scene.map.height*v.scale+160,whole=fullWidth<=4096&&fullHeight<=4096&&fullWidth*fullHeight<=4*1024*1024;
       let cache=markerLayer;
-      const compatible=cache&&cache.scene===scene&&cache.labels===layers.labels;
+      const compatible=cache&&cache.scene===scene&&cache.labels===layers.labels&&cache.fixed===fixed;
       const covered=compatible&&(cache.whole||v.x-cache.view.x+cache.padding>=-280&&v.x-cache.view.x+cache.padding<=280&&v.y-cache.view.y+cache.padding>=-280&&v.y-cache.view.y+cache.padding<=280&&v.width===cache.viewportWidth&&v.height===cache.viewportHeight);
-      if(!compatible||!covered||cache.scale!==v.scale&&!interacting){
+      // With fixedIcons the marker layer is never rescaled: if the zoom changes
+      // it is rebuilt at the new scale, so stamps and labels keep their screen
+      // size even during wheel/pinch gestures. Without the option the cache is
+      // still reused (and temporarily scaled) while interacting, as before.
+      if(!compatible||!covered||(cache.scale!==v.scale&&(fixed||!interacting))){
         const padding=whole?80:320,width=whole?fullWidth:v.width+padding*2,height=whole?fullHeight:v.height+padding*2,view={x:whole?padding:v.x+padding,y:whole?padding:v.y+padding,width,height,scale:v.scale},image=make(width,height),drawContext=image.getContext('2d');
         drawMarkers(drawContext,scene,view,whole?visible:candidates(scene,view),layers,160);
-        cache=markerLayer={scene,labels:layers.labels,image,view,scale:v.scale,padding,whole,viewportWidth:v.width,viewportHeight:v.height};
+        cache=markerLayer={scene,labels:layers.labels,image,view,scale:v.scale,padding,whole,fixed,viewportWidth:v.width,viewportHeight:v.height};
       }
-      const ratio=v.scale/cache.scale,x=v.x-cache.view.x*ratio,y=v.y-cache.view.y*ratio;ctx.drawImage(cache.image,x,y,cache.image.width*ratio,cache.image.height*ratio);
+      const ratio=fixed?1:v.scale/cache.scale,x=v.x-cache.view.x*ratio,y=v.y-cache.view.y*ratio;ctx.drawImage(cache.image,x,y,cache.image.width*ratio,cache.image.height*ratio);
     }
     function drawRegions(ctx,scene,v){const used=[];ctx.font='600 13px "Microsoft YaHei UI",system-ui';ctx.textAlign='center';ctx.textBaseline='middle';for(const r of scene.regions){if(r.size*v.scale*v.scale<1300)continue;const x=v.x+r.x*v.scale,y=v.y+r.y*v.scale;if(x<0||y<0||x>v.width||y>v.height||used.some(p=>Math.abs(p.x-x)<95&&Math.abs(p.y-y)<34))continue;used.push({x,y});ctx.strokeStyle='rgba(20,30,25,.8)';ctx.lineWidth=4;ctx.strokeText(r.label,x,y);ctx.fillStyle='rgba(239,234,207,.8)';ctx.fillText(r.label,x,y);}}
     function drawGrid(ctx,scene,v){const m=scene.map,step=v.scale>5?8:32;ctx.strokeStyle='rgba(238,230,204,.15)';ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=m.width;x+=step){const px=v.x+x*v.scale;if(px<0||px>v.width)continue;ctx.moveTo(px,Math.max(0,v.y));ctx.lineTo(px,Math.min(v.height,v.y+m.height*v.scale));}for(let y=0;y<=m.height;y+=step){const py=v.y+y*v.scale;if(py<0||py>v.height)continue;ctx.moveTo(Math.max(0,v.x),py);ctx.lineTo(Math.min(v.width,v.x+m.width*v.scale),py);}ctx.stroke();}

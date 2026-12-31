@@ -22,6 +22,7 @@
 <script src="/shared/entity-custom-names.js" defer></script>
 <script src="/shared/entity-toadstool.js" defer></script>
 <script src="/shared/entity-links.js" defer></script>
+<script src="/shared/entity-highlights.js" defer></script>
 <script src="/shared/map-render-index.js" defer></script>
 <script src="/shared/map-renderer.js" defer></script>
 <script src="/shared/map-export.js" defer></script>
@@ -47,6 +48,7 @@
         <div class="map-title" id="map-title"></div>
         <button class="map-info-button" id="open-save-info" type="button">ⓘ 存档信息</button>
         <button class="help-dot map-help-dot" type="button" data-help="map" aria-label="地图操作教程">?</button>
+        <button class="map-pin-button" id="fixed-icons-toggle" type="button" aria-pressed="true" aria-label="图标固定大小" title="图标固定大小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-.9 5.2 3.4 3.4V15H6.5v-2.4l3.4-3.4L9 4Z"/><path d="M12 15v6"/></svg></button>
       </div>
       <div class="layer-tabs" id="layer-tabs" role="tablist" aria-label="地图图层"></div>
     </div>
@@ -183,6 +185,7 @@
     <div class="toggle-grid">
       <label><input id="layer-textures" type="checkbox" checked> 原生地形纹理</label>
       <label><input id="layer-labels" type="checkbox" checked> 物件名称</label>
+      <label title="图标和物件名称在缩放时保持屏幕大小，不随地图放大或缩小"><input id="layer-fixedIcons" type="checkbox" checked> 图标固定大小</label>
       <label><input id="layer-regions" type="checkbox" checked> 地形名称</label>
       <label><input id="layer-routes" type="checkbox" checked> 道路</label>
       <label><input id="layer-grid" type="checkbox"> 坐标网格</label>
@@ -249,6 +252,7 @@
       <ul class="help-list">
         <li><b>移动：</b>单指拖动地图；电脑版也可以按住鼠标拖动。</li>
         <li><b>放大 / 缩小：</b>双指捏合；或点右下角的 <span class="help-key">−</span> / <span class="help-key">+</span>；<span class="help-key">适应</span> 回到全图。电脑版还可以用鼠标滚轮。</li>
+        <li><b>固定图标：</b>地图右上角图钉（或「图层」里的“图标固定大小”）默认开启，图标和名称在缩放、拖动时保持屏幕大小，不随地图放大或缩小；关闭后缩放过程中会暂时随地图变化，停止后回到固定大小。设置保存在本机。</li>
         <li><b>切换图层：</b>地图上方可切「主世界」「家园」「地下」；没有读取过的图层会显示「未采集」。</li>
         <li><b>看坐标 / 物件：</b>点地图上的图标或空地，会显示名称和坐标，可点「复制坐标」。</li>
         <li><b>小窗 / 悬浮：</b>「小窗」可在地图上浮一个可拖动的地图窗；Android APK 的「悬浮」是系统画中画，可以叠在游戏上。</li>
@@ -264,6 +268,7 @@
         <li><b>分类和批量：</b>分类标签（首领 / 首领刷新点 / 可疑大理石 / 大理石基座 / 生物 / 生物刷新点 / 常见物资 / 传送与洞穴 / 特殊地标 / 其他）可以整类开关；下方还有「恢复默认 / 全选 / 清空」。</li>
         <li><b>来源：</b>「已加载场景」只包含角色附近当前已加载的对象，所以看起来常是地图上的一小圈；「全局缓存」包含远处物件、刷新点与预置位置，数量通常更多，但不代表现在仍存在或存活。来源按钮会显示各自记录数，默认查看全部来源。</li>
         <li><b>固定连线：</b>同时显示成对的两端时，虫洞、大触手与硕大的泥坑之间会用不同颜色的虚线标出固定连接，同色为一组；点选一端会在详情里显示另一端坐标。连线按固定配对顺序推断，不是实时传送目标。</li>
+        <li><b>暗影三基佬基座：</b>骑士 / 主教 / 战车大理石雕像基座（含完整雕像变体）会以红色图标和红色名称标出，通常三座相邻，对应散落在别处的“可疑的大理石”；点选基座会在详情里看到“红色标记”说明。导出的 PNG 使用同样的红色标记。小窗同步显示。</li>
         <li><b>自定义命名：</b>点类型右侧「命名」（含多个内部变体的类型请在详情里命名），或点地图物件后在详情里点「自定义名称」，可以为大多数物件改名，尤其适合图鉴仍显示“未识别物件”的标识。蟾蜍坑状态由系统按全局缩放推断区分，不参与自定义命名。名称只保存在本机；清空并保存即恢复默认。导出的 PNG 会按当前名称绘制，导出的 JSON 不包含本机自定义名称。</li>
         <li><b>蟾蜍坑状态：</b>毒菌蟾蜍的刷新坑会区分为「毒菌蟾蜍」（推断已刷新）、「蟾蜍空坑」和「蟾蜍坑（状态未知）」；已刷新的坑默认勾选，空坑与未知坑默认隐藏，可在「特殊地标」中开启。状态来自客户端全局缓存缩放值，可能滞后，请以游戏内实际为准。</li>
         <li><b>定位：</b>点下方「已选物件」里的任意一项，地图会居中并显示坐标。</li>
@@ -289,7 +294,7 @@
       <ul class="help-list">
         <li><b>元素盾：</b>地图标签、结果列表和点选详情里的「火盾 / 冰盾 / 雷盾 / 植物盾 / 光盾 / 暗影盾」来自游戏数据；只标在确实带元素盾的困难 / 噩梦等 Boss 或精英怪变体上，普通变体不标。</li>
         <li><b>存档信息：</b>地图上方点「ⓘ 存档信息」，可看世界类型、当前图层、难度、游戏版本、地图 / 存档标识、尺寸、物件数、采集时间和设备等。</li>
-        <li><b>导出：</b>「图层」页可导出当前图层的 PNG（带存档信息、元素盾和中文图例，并内嵌整套存档 JSON，可再次导入）。</li>
+        <li><b>导出：</b>「图层」页可导出当前图层的 PNG（带存档信息、元素盾、中文图例和红色基座 / 固定连线统计，并内嵌整套存档 JSON，可再次导入）。</li>
       </ul>
     </section>
 

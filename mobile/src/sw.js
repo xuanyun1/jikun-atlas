@@ -3,7 +3,7 @@ const VERSION = '__BUILD_VERSION__';
 const CACHE = 'fullmapvision-mobile-' + VERSION;
 const SHELL = [
   '/', '/index.html', '/mobile.css', '/app.js', '/store-logic.js',
-  '/shared/entity-catalog.js', '/shared/entity-shields.js', '/shared/entity-groups.js', '/shared/entity-sources.js', '/shared/entity-custom-names.js', '/shared/entity-toadstool.js', '/shared/entity-links.js', '/shared/map-render-index.js',
+  '/shared/entity-catalog.js', '/shared/entity-shields.js', '/shared/entity-groups.js', '/shared/entity-sources.js', '/shared/entity-custom-names.js', '/shared/entity-toadstool.js', '/shared/entity-links.js', '/shared/entity-highlights.js', '/shared/map-render-index.js',
   '/shared/map-renderer.js', '/shared/map-export.js', '/manifest.webmanifest',
   '/assets/icons/icon-192.png', '/assets/icons/icon-512.png', '/assets/icons/apple-touch-icon.png',
   '/game-assets/manifest.json',

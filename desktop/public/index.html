@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light">
 <title>荒野图志 · 存档地图工作台</title><link rel="stylesheet" href="/styles.css">
-<script src="/entity-catalog.js" defer></script><script src="/entity-shields.js" defer></script><script src="/entity-groups.js" defer></script><script src="/entity-sources.js" defer></script><script src="/entity-custom-names.js" defer></script><script src="/entity-toadstool.js" defer></script><script src="/entity-links.js" defer></script><script src="/map-render-index.js" defer></script><script src="/map-renderer.js" defer></script><script src="/map-export.js" defer></script><script src="/app.js" defer></script>
+<script src="/entity-catalog.js" defer></script><script src="/entity-shields.js" defer></script><script src="/entity-groups.js" defer></script><script src="/entity-sources.js" defer></script><script src="/entity-custom-names.js" defer></script><script src="/entity-toadstool.js" defer></script><script src="/entity-links.js" defer></script><script src="/entity-highlights.js" defer></script><script src="/map-render-index.js" defer></script><script src="/map-renderer.js" defer></script><script src="/map-export.js" defer></script><script src="/app.js" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -23,7 +23,7 @@
     <footer class="library-footer"><span class="status-dot"></span>只管理本工具副本，不修改游戏存档<button class="text-button" id="refresh-archives" title="仅刷新本地存档列表">刷新列表</button><button class="text-button" id="open-readme-footer" title="查看 README 使用须知">README</button></footer>
   </aside>
   <section class="map-workspace" aria-label="地图查看器">
-<div class="map-toolbar"><div class="map-heading"><span class="eyebrow">当前存档</span><h2 id="map-title">选择一份存档，开始探索</h2><p id="map-subtitle">或主动扫描设备当前已进入的地图</p></div><div class="map-toolbar-actions"><button class="button subtle" id="export-png" title="导出完整当前图层、所选标记及图例，并在 PNG 内嵌可由手机版/网页版导入的存档 JSON" disabled>导出 PNG</button><button class="help-dot" type="button" data-help="export" aria-label="图层与导出教程">?</button><button class="button subtle mobile-filter" id="inspector-toggle" aria-expanded="false">筛选物件</button></div></div>
+<div class="map-toolbar"><div class="map-heading"><span class="eyebrow">当前存档</span><h2 id="map-title">选择一份存档，开始探索</h2><p id="map-subtitle">或主动扫描设备当前已进入的地图</p></div><div class="map-toolbar-actions"><button class="button subtle fixed-icons-toggle" id="fixed-icons-toggle" type="button" aria-pressed="true" title="图标固定大小"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-.9 5.2 3.4 3.4V15H6.5v-2.4l3.4-3.4L9 4Z"/><path d="M12 15v6"/></svg><span>固定图标</span></button><button class="button subtle" id="export-png" title="导出完整当前图层、所选标记及图例，并在 PNG 内嵌可由手机版/网页版导入的存档 JSON" disabled>导出 PNG</button><button class="help-dot" type="button" data-help="export" aria-label="图层与导出教程">?</button><button class="button subtle mobile-filter" id="inspector-toggle" aria-expanded="false">筛选物件</button></div></div>
     <div class="layer-toolbar"><div class="world-tabs" id="world-tabs" role="tablist" aria-label="地图图层"><button class="world-tab" data-layer="surface" disabled>主世界 <span>未采集</span></button><button class="world-tab" data-layer="underground" disabled>地下 <span>未采集</span></button></div><span class="source-tag" id="source-badge" hidden>已保存快照</span><button class="help-dot map-layer-help" type="button" data-help="map" aria-label="地图操作教程">?</button></div>
     <div class="scan-status" id="scan-status" role="status" hidden><span class="spinner" id="scan-spinner"></span><div><strong id="scan-status-title">正在扫描当前世界</strong><p id="scan-status-detail">正在识别设备并只读采集，请让游戏停留在目标地图。</p></div><span id="scan-time"></span></div>
     <div class="map-stage" id="map-stage">
@@ -44,7 +44,7 @@
       <section class="filter-section"><p class="filter-intro">默认显示首领、可疑的大理石与基座、绚丽之门、龙蝇刷新点和陷洞类入口；其他类型按需勾选。搜索只查找物件类型，不会隐藏地图上已选的其他标记。点击类型右侧「命名」，或点选物件后在详情里点「自定义名称」，可自定义显示名称；仅保存在本机，不会修改游戏或存档。</p><label class="search-field"><span aria-hidden="true">⌕</span><input id="entity-search" type="search" placeholder="搜索物件类型" aria-label="搜索物件类型"></label><div class="category-chips" id="category-chips"></div><div class="filter-actions"><button id="default-types">恢复默认</button><span></span><button id="select-all-types">全选</button><button id="clear-all-types">清空</button></div><div id="entity-filters" class="entity-filters"><p class="section-empty">打开地图后可选择物件类型</p></div></section>
       <section class="results-section"><div class="section-heading"><h3>已选物件</h3><span id="result-count">0 个</span></div><p class="result-help">点击一项即可定位到地图</p><div id="entity-results" class="entity-results"><p class="section-empty">大理石与对应基座会优先显示在这里</p></div></section>
       <section class="point-section" id="point-section" hidden><div class="section-heading"><h3>所选位置</h3><button class="icon-button" id="point-close" aria-label="关闭所选位置">×</button></div><div class="point-card"><span id="point-kind">物件</span><strong id="point-label">—</strong><p id="point-source"></p><p id="point-shield" class="point-shield" hidden></p><div id="point-coordinates"></div><button class="button subtle" id="copy-point">复制坐标</button><button class="button subtle" id="rename-point-entity" type="button" hidden>自定义名称</button></div></section>
-      <details class="display-options"><summary>存档信息、地图显示与说明</summary><div class="display-toggles"><label><input id="layer-textures" type="checkbox" checked>原生地形纹理</label><label><input id="layer-labels" type="checkbox" checked>物件名称</label><label><input id="layer-regions" type="checkbox" checked>地形名称</label><label><input id="layer-routes" type="checkbox" checked>道路</label><label><input id="layer-grid" type="checkbox">坐标网格</label></div><p class="art-status" id="art-status">本地原生地图素材</p><div id="terrain-legend" class="terrain-legend"></div><dl id="map-information"></dl><p class="confidence-note">元素盾来自游戏当前版本的怪物配置；普通难度或未记录元素盾的变体不显示徽章。远处物件可能来自缓存或刷新点，不能据此确认当前仍存活。地图显示朝向仍待游戏内对照。</p></details>
+      <details class="display-options"><summary>存档信息、地图显示与说明</summary><div class="display-toggles"><label><input id="layer-textures" type="checkbox" checked>原生地形纹理</label><label><input id="layer-labels" type="checkbox" checked>物件名称</label><label title="图标和物件名称在缩放时保持屏幕大小，不随地图放大或缩小"><input id="layer-fixedIcons" type="checkbox" checked>图标固定大小</label><label><input id="layer-regions" type="checkbox" checked>地形名称</label><label><input id="layer-routes" type="checkbox" checked>道路</label><label><input id="layer-grid" type="checkbox">坐标网格</label></div><p class="art-status" id="art-status">本地原生地图素材</p><div id="terrain-legend" class="terrain-legend"></div><dl id="map-information"></dl><p class="confidence-note">元素盾来自游戏当前版本的怪物配置；普通难度或未记录元素盾的变体不显示徽章。红色标记为暗影三基佬的大理石雕像基座（骑士 / 主教 / 战车）。远处物件可能来自缓存或刷新点，不能据此确认当前仍存活。地图显示朝向仍待游戏内对照。</p></details>
     </div>
   </aside>
 </main>
@@ -79,6 +79,7 @@
         <ul class="help-list">
           <li><b>移动：</b>在地图上按住鼠标左键拖动。</li>
           <li><b>放大 / 缩小：</b>用鼠标滚轮，或点地图右下角的 <span class="help-key">−</span> / <span class="help-key">+</span>；<span class="help-key">⛶</span> 回到全图。键盘 <span class="help-key">+</span> / <span class="help-key">−</span> 也能缩放，<span class="help-key">F</span> 适应全图。</li>
+          <li><b>固定图标：</b>地图右上角的「固定图标」默认开启，图标和物件名称在缩放、拖动时保持屏幕大小，不随地图放大或缩小；关闭后缩放过程中会暂时随地图变化，停止后回到固定大小。右侧「存档信息、地图显示与说明」里的「图标固定大小」是同一个开关，设置会保存在本机。</li>
           <li><b>切换图层：</b>地图上方可切「主世界」「家园」「地下」；没有采集过的图层会显示「未采集」。</li>
           <li><b>看坐标 / 物件：</b>鼠标悬停可看名称，点击图标或空地会显示名称和坐标，可点复制按钮。</li>
         </ul>
@@ -93,6 +94,7 @@
           <li><b>分类和批量：</b>分类标签可以整类开关；下方还有「恢复默认 / 全选 / 清空」。</li>
           <li><b>来源：</b>「已加载场景」只包含角色附近当前已加载的对象，所以看起来常是地图上的一小圈；「全局缓存」包含远处物件、刷新点与预置位置，数量通常更多，但不代表现在仍存在或存活。来源按钮会显示当前地图各来源的记录数。</li>
           <li><b>固定连线：</b>同时显示成对的两端时，虫洞、大触手与硕大的泥坑之间会用不同颜色的虚线标出固定连接，同色为一组；点选一端会在详情里显示另一端坐标。连线按固定配对顺序推断，不是实时传送目标。</li>
+          <li><b>暗影三基佬基座：</b>骑士 / 主教 / 战车大理石雕像基座（含完整雕像变体）会以红色图标和红色名称标出，通常三座相邻，对应散落在别处的“可疑的大理石”；点选基座会在详情里看到“红色标记”说明。导出的 PNG 使用同样的红色标记。</li>
           <li><b>自定义命名：</b>点类型右侧「命名」（含多个内部变体的类型请在详情里命名），或点地图物件后在详情里点「自定义名称」，可以为大多数物件改名，尤其适合图鉴仍显示“未识别物件”的标识。蟾蜍坑状态由系统按全局缩放推断区分，不参与自定义命名。名称只保存在本机；清空并保存即恢复默认。导出的 PNG 会按当前名称绘制，导出的 JSON 不包含本机自定义名称。</li>
           <li><b>蟾蜍坑状态：</b>毒菌蟾蜍的刷新坑会区分为「毒菌蟾蜍」（推断已刷新）、「蟾蜍空坑」和「蟾蜍坑（状态未知）」；已刷新的坑默认勾选，空坑与未知坑默认隐藏，可在「特殊地标」中开启。状态来自客户端全局缓存缩放值，可能滞后，请以游戏内实际为准。</li>
           <li><b>定位：</b>点下方「已选物件」中的任意一项，地图会居中并显示坐标。</li>

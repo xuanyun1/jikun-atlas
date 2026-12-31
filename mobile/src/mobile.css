@@ -945,3 +945,26 @@ body {
   .readme-actions { padding: 11px 14px 15px; }
   .readme-action { width: 100%; }
 }
+
+/* Fixed-size map markers toggle (top-right pin, same state as 图层 checkbox). */
+.map-pin-button {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .17);
+  border-radius: 50%;
+  background: rgba(7, 22, 37, .72);
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(4, 15, 28, .2);
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.map-pin-button svg { width: 17px; height: 17px; }
+.map-pin-button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.map-pin-button[aria-pressed="false"] { color: rgba(255, 255, 255, .7); }
+.map-pin-button:active { filter: brightness(.94); }

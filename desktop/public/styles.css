@@ -678,3 +678,12 @@ dialog.readme-dialog { width: min(720px, calc(100vw - 28px)); max-width: none; m
 #open-readme { border-color: #c62828; background: #c62828; color: #fff; box-shadow: 0 7px 15px rgba(150, 24, 24, .22); }
 #open-readme:hover { border-color: #a91f1f; background: #a91f1f; }
 .library-footer #open-readme-footer { color: #c62828; font-weight: 700; }
+
+/* Fixed-size map markers (top toolbar shortcut + display option). */
+.fixed-icons-toggle svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.button.fixed-icons-toggle[aria-pressed="true"] { border-color: #9cd7d0; background: #e6f7f3; color: var(--accent-hover); }
+.button.fixed-icons-toggle[aria-pressed="false"] { color: var(--muted); }
+@media (max-width: 700px) {
+  .fixed-icons-toggle span { display: none; }
+  .map-toolbar-actions .fixed-icons-toggle { padding: 0 9px; }
+}

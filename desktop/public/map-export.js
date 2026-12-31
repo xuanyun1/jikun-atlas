@@ -222,7 +222,8 @@
     const shieldCounts=new Map();for(const entity of snapshot.visibleEntities||[]){const badge=entity._shield?.badge;if(badge)shieldCounts.set(badge,(shieldCounts.get(badge)||0)+1);}
     const shieldSummary=[...shieldCounts].map(([badge,count])=>`${badge}×${count}`).join('、');
     const visible=new Set(snapshot.visibleEntities||[]),linkCount=(Array.isArray(snapshot.links)?snapshot.links:[]).filter(link=>visible.has(link.a)&&visible.has(link.b)).length;
-    const filter=[snapshot.sourceLabel||'全部来源',shieldSummary?`元素盾：${shieldSummary}`:'',linkCount?`固定连接 ${linkCount} 组（彩色虚线）`:''].filter(Boolean).join(' · ');
+    const shadowBaseCount=(snapshot.visibleEntities||[]).filter(entity=>entity._highlight?.key==='shadow-trio-base').length;
+    const filter=[snapshot.sourceLabel||'全部来源',shieldSummary?`元素盾：${shieldSummary}`:'',shadowBaseCount?`暗影三基佬基座 ${shadowBaseCount} 座（红色）`:'',linkCount?`固定连接 ${linkCount} 组（彩色虚线）`:''].filter(Boolean).join(' · ');
     ctx.fillText(filter,margin,layout.legendTop+38,width-margin*2);
     ctx.strokeStyle='#d9dfd2';ctx.lineWidth=1;
     for(const row of layout.rows)for(let column=0;column<row.items.length;column++){
@@ -240,7 +241,7 @@
     ctx.strokeStyle='#cbd5c5';ctx.beginPath();ctx.moveTo(margin,layout.footerTop);ctx.lineTo(width-margin,layout.footerTop);ctx.stroke();
     ctx.font=`17px ${FONT}`;ctx.fillStyle='#627265';
     ctx.fillText('荒野图志 · 当前图层全图 · 按导出时的类型和来源筛选',margin,layout.footerTop+18);
-    ctx.fillText('全局缓存及刷新点不代表当前存在或存活；已加载场景仅覆盖角色附近；地图朝向与网页显示一致。',margin,layout.footerTop+46);
+    ctx.fillText('红色标记为暗影三基佬基座；全局缓存及刷新点不代表当前存在或存活；已加载场景仅覆盖角色附近；地图朝向与网页显示一致。',margin,layout.footerTop+46);
   }
   async function create(snapshot,options={}){
     if(typeof options.renderMap!=='function')throw Error('地图导出绘制器未就绪。');
