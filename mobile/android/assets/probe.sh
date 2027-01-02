@@ -1,7 +1,12 @@
 set -e
 trap 'printf "\nPROBE_EXIT=%s\n" "$?"' EXIT
 [ "$(tr '\000' '\n' < /proc/__PID__/cmdline | head -n 1)" = com.tencent.dontstarve ] || exit 43
-p() { od -An -t u8 -N8 -j "$1" /proc/__PID__/mem | tr -d ' \n'; }
+# Masked pointer read: od -t x8 relays the 16 hex digits, cut -c3- drops the
+# top byte (MTE/TBI tag) as a string operation, and /system/bin/printf (toybox,
+# 64-bit) converts hex to decimal. The shell's own arithmetic and builtin printf
+# are 32-bit on some images (measured on MuMu Android 12 x86_64), so no
+# arithmetic may touch pointer values here.
+p() { h=$(od -An -t x8 -N8 -j "$1" /proc/__PID__/mem | tr -d ' \n' | cut -c3-); /system/bin/printf '%d' "0x$h"; }
 i() { od -An -t u4 -N4 -j "$1" /proc/__PID__/mem | tr -d ' \n'; }
 a() { expr "$1" + "$2"; }
 need() { case "$1" in ''|0|*[!0-9]*) exit 42;; esac; }

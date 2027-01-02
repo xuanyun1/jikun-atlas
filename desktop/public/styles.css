@@ -374,6 +374,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #map-information dt { color: var(--muted-2); }
 #map-information dd { margin: 0; color: var(--ink-2); text-align: right; overflow-wrap: anywhere; }
 .confidence-note { margin-top: 12px; padding: 9px 10px; border-left: 2px solid var(--line-strong); border-radius: 0 5px 5px 0; background: var(--surface-2); color: var(--muted); font-size: 10.5px; line-height: 1.75; }
+.capture-settings-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.capture-settings-row .button { min-height: 30px; padding: 0 12px; font-size: 11px; box-shadow: none; }
+.capture-profile-summary { flex: 1 1 150px; min-width: 0; color: var(--muted); font: 10px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
 
 /* Dialog, toast, backdrop */
 .sidebar-backdrop { position: fixed; inset: 60px 0 0; z-index: 30; background: rgba(17, 27, 34, .42); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(3px); }
@@ -389,6 +392,10 @@ dialog input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0
 .dialog-actions .danger { background: var(--danger); border-color: var(--danger); }
 .dialog-actions .danger:hover { background: #9a3c32; }
 .dialog-error { margin: 10px 0 0 !important; color: var(--danger) !important; font-size: 11px !important; line-height: 1.6 !important; }
+#capture-settings-dialog label + label { margin-top: 12px; }
+#capture-settings-dialog input { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: .01em; }
+#capture-settings-dialog .capture-profile-note { margin: 12px 0 0; padding: 8px 10px; border-left: 2px solid var(--line-strong); border-radius: 0 5px 5px 0; background: var(--surface-2); color: var(--muted); font-size: 10.5px; line-height: 1.7; }
+#capture-settings-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
 .toast { position: fixed; bottom: 52px; left: 50%; z-index: 100; max-width: calc(100vw - 32px); padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink-2); font-size: 12px; line-height: 1.6; text-align: center; box-shadow: var(--shadow-2); transform: translateX(-50%); }
 
 .mobile-nav, .mobile-close, .mobile-filter { display: none; }

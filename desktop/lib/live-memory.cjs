@@ -14,6 +14,13 @@ const MAX_BATCH_RANGES=1024;
 // below the 32767-character CreateProcess limit and split extra-large batches.
 const MAX_SCRIPT_CHARS=24000;
 
+// Android 15+/KernelSU pointers can carry a top-byte tag (MTE/TBI); every
+// pointer dereference is masked to 56 bits so tagged words stay usable
+// addresses (issue #18). Payload reads (counts, dimensions, floats) are not
+// routed through this helper.
+const PTR_MASK=0x00FFFFFFFFFFFFFFn;
+function u64(buffer, offset=0) { return buffer.readBigUInt64LE(offset) & PTR_MASK; }
+
 function address(value) {
   if(typeof value==='number' && (!Number.isSafeInteger(value)||value<0))throw Error('Address must be a safe integer or BigInt');
   if(typeof value==='string'&&!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(value))throw Error('Invalid address');
@@ -276,4 +283,4 @@ function createReader({adbPath,serial,pid,timeoutMs=15000}={}) {
   }
   return {pid,serial,maps,read,readMany,execText:shellText,command,maxReadBytes:MAX_READ,close:closeShells};
 }
-module.exports={createReader,parseMaps,ensureRange,address,detectRootArgs,resolvePageDd};
+module.exports={createReader,parseMaps,ensureRange,address,detectRootArgs,resolvePageDd,u64};

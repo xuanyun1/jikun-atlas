@@ -2,5 +2,21 @@
   "port": 47831,
   "autoReadDeviceResources": true,
   "mumuPaths": [],
-  "bundlePath": "resources/map-1000.ab"
+  "bundlePath": "resources/map-1000.ab",
+  "capture": {
+    "enabled": true,
+    "package": "com.tencent.dontstarve",
+    "profile": "default",
+    "profiles": {
+      "default": {
+        "label": "桌面版 1.30.1.0（资源 0.0.1.483）已分析结构",
+        "libraryName": "libil2cpp.so",
+        "gameAppRva": "0x7421248",
+        "worldPrefabManagerRva": "0x73b2108",
+        "expectedSegmentSize": 109989888,
+        "verified": true,
+        "note": "GameApp/WorldPrefabManager 偏移来自 2026-12-29 资源 0.0.1.483 热更后的 1.30.1.0 结构；桌面版保留旧版地址回退，并只读采集地形、场景物件与全局物件标记。"
+      }
+    }
+  }
 }

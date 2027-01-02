@@ -1,5 +1,6 @@
 'use strict';
 // Reads known scene-object containers only. No heap scan, game calls or writes.
+const {u64}=require('./live-memory.cjs');
 const LABELS={
  multiplayer_portal:'绚丽之门',portal_level_0:'家园之门',adventure_portal:'冒险传送门',wormhole:'虫洞',wormhole_limited_1:'有限虫洞',
  teleportato_base:'传送机基座',telebase:'传送焦点',telestaff:'传送法杖',townportal:'沙漠传送塔',
@@ -36,11 +37,11 @@ async function captureEntities({reader,app,metadata={},maxEntities=10000}={}){
   return ranges.map(r=>{let cursor=BigInt(r.address),remaining=r.length;const parts=[];while(remaining){const page=cursor/4096n*4096n,b=pages.get(page.toString());if(!b)return null;const at=Number(cursor-page),n=Math.min(remaining,4096-at);parts.push(b.subarray(at,at+n));remaining-=n;cursor+=BigInt(n);}return Buffer.concat(parts);});
  }
  const read=async(a,n)=>{const b=(await batch([{address:BigInt(a),length:n}]))[0];if(!b)throw Error('Unreadable scene object field');return b;};
- const ptr=async a=>(await read(a,8)).readBigUInt64LE();
+ const ptr=async a=>u64(await read(a,8));
  async function info(klass){
   if(!klass)return {name:'',parent:0n};const key=klass.toString();if(classCache.has(key))return classCache.get(key);
-  const b=await read(klass+16n,80),p=b.readBigUInt64LE(0),raw=await read(p,128),end=raw.indexOf(0);
-  if(end<1)throw Error('Invalid entity class name');const value={name:raw.subarray(0,end).toString('utf8'),parent:b.readBigUInt64LE(72)};classCache.set(key,value);return value;
+  const b=await read(klass+16n,80),p=u64(b,0),raw=await read(p,128),end=raw.indexOf(0);
+  if(end<1)throw Error('Invalid entity class name');const value={name:raw.subarray(0,end).toString('utf8'),parent:u64(b,72)};classCache.set(key,value);return value;
  }
  async function className(object){if(!object)return '';return (await info(await ptr(object))).name;}
  async function derives(object,target){let klass=await ptr(object);for(let i=0;klass&&i<10;i++){const c=await info(klass);if(c.name===target)return true;klass=c.parent;}return false;}
@@ -54,32 +55,32 @@ async function captureEntities({reader,app,metadata={},maxEntities=10000}={}){
  }
  const [dataBytes,unitBytes,levelManagerBytes]=await batch([{address:app+144n,length:8},{address:app+160n,length:8},{address:app+192n,length:8}]);
  if(!dataBytes||!unitBytes||!levelManagerBytes)throw Error('World object owners unavailable');
- const data=dataBytes.readBigUInt64LE(),manager=unitBytes.readBigUInt64LE(),levelManager=levelManagerBytes.readBigUInt64LE();
+ const data=u64(dataBytes),manager=u64(unitBytes),levelManager=u64(levelManagerBytes);
  if(await className(manager)!=='UnitManager'||!await derives(levelManager,'LevelManager'))throw Error('Unexpected entity manager type: '+await className(manager)+' / '+await className(levelManager));
  const level=await ptr(data+16n),unitList=await ptr(manager+40n);
  if(await className(unitList)!=='List`1')throw Error('Unexpected unit list type');
- const lh=await read(unitList,32),items=lh.readBigUInt64LE(16),count=lh.readInt32LE(24);
+ const lh=await read(unitList,32),items=u64(lh,16),count=lh.readInt32LE(24);
  if(count<0||count>maxEntities)throw Error('Scene object list exceeds supported count');
  const itemPointers=count?await read(items+32n,count*8):Buffer.alloc(0);
- const unitPointers=[];for(let i=0;i<count;i++){const p=itemPointers.readBigUInt64LE(i*8);if(p)unitPointers.push(p);}
+ const unitPointers=[];for(let i=0;i<count;i++){const p=u64(itemPointers,i*8);if(p)unitPointers.push(p);}
  const classPointers=await batch(unitPointers.map(p=>({address:p,length:8}))),units=[],unitKinds=new Map();
  for(let i=0;i<unitPointers.length;i++){
   if(!classPointers[i]){skipped.unreadable++;continue;}
-  try{const kind=await isUnit(classPointers[i].readBigUInt64LE());if(kind==='player'){skipped.players++;continue;}if(!kind){skipped.wrongClass++;continue;}units.push(unitPointers[i]);unitKinds.set(unitPointers[i].toString(),kind);}catch{skipped.unreadable++;}
+  try{const kind=await isUnit(u64(classPointers[i]));if(kind==='player'){skipped.players++;continue;}if(!kind){skipped.wrongClass++;continue;}units.push(unitPointers[i]);unitKinds.set(unitPointers[i].toString(),kind);}catch{skipped.unreadable++;}
  }
  const fields=await batch(units.flatMap(p=>[{address:p+296n,length:12},{address:p+440n,length:8},{address:p+456n,length:8}])),records=[];
  for(let i=0;i<units.length;i++){
   const [position,detail,owner]=fields.slice(i*3,i*3+3);if(!position||!detail||!owner){skipped.unreadable++;continue;}
-  if(owner.readBigUInt64LE()){skipped.owned++;continue;}
+  if(u64(owner)){skipped.owned++;continue;}
   const x=position.readFloatLE(0),z=position.readFloatLE(8);
   if(!Number.isFinite(x)||!Number.isFinite(z)||Math.abs(x)>100000||Math.abs(z)>100000){skipped.invalidPosition++;continue;}
-  const unitData=detail.readBigUInt64LE();if(unitData)records.push({x,z,data:unitData,nativeKind:unitKinds.get(units[i].toString())});
+  const unitData=u64(detail);if(unitData)records.push({x,z,data:unitData,nativeKind:unitKinds.get(units[i].toString())});
  }
  const details=await batch(records.flatMap(r=>[{address:r.data+480n,length:8},{address:r.data+392n,length:4},{address:r.data+16n,length:1}]));
  const active=[];
  for(let i=0;i<records.length;i++){
   const [prefab,id,destroyed]=details.slice(i*3,i*3+3);if(!prefab||!id||!destroyed){skipped.unreadable++;continue;}if(destroyed[0]){skipped.destroyed++;continue;}
-  active.push({...records[i],prefabPointer:prefab.readBigUInt64LE(),objectId:id.readUInt32LE()});
+  active.push({...records[i],prefabPointer:u64(prefab),objectId:id.readUInt32LE()});
  }
  await strings(active.map(r=>r.prefabPointer));
  const entities=[];
@@ -92,7 +93,7 @@ async function captureEntities({reader,app,metadata={},maxEntities=10000}={}){
  }
  const finalRanges=[{address:data+16n,length:8},{address:app+144n,length:8},{address:app+160n,length:8}];
  const final=reader.readMany?await reader.readMany(finalRanges):await Promise.all(finalRanges.map(r=>reader.read(r.address,r.length)));
- if(final[0].readBigUInt64LE()!==level||final[1].readBigUInt64LE()!==data||final[2].readBigUInt64LE()!==manager)throw Object.assign(Error('World changed during entity capture'),{code:'ENTITY_WORLD_CHANGED'});
+ if(u64(final[0])!==level||u64(final[1])!==data||u64(final[2])!==manager)throw Object.assign(Error('World changed during entity capture'),{code:'ENTITY_WORLD_CHANGED'});
  const capturedAt=new Date().toISOString();for(const entity of entities)entity.observedAt=capturedAt;
  return {entities,capturedAt,scope:'loaded-scene-objects',complete:false,coverage:'仅包含客户端当前已加载的非玩家场景物件，未证明覆盖全世界特殊物件。',containerStats,skipped,diagnostics,worldId:metadata.roomId||null};
 }

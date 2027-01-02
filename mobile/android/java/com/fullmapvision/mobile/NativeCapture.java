@@ -145,7 +145,7 @@ final class NativeCapture {
         }
     }
 
-    private static int[] findGamePids() throws CaptureError {
+    static int[] findGamePids() throws CaptureError {
         RootShell.Result result = root("pidof " + PACKAGE_NAME, 20000);
         String output = new String(result.stdout, StandardCharsets.UTF_8).trim();
         if (output.isEmpty()) throw new CaptureError("GAME_NOT_RUNNING", "未发现正在运行的游戏进程，请先启动游戏并进入世界。");
@@ -193,16 +193,28 @@ final class NativeCapture {
     private static long findStatics(int pid, long base, CaptureProfile profile) throws CaptureError {
         long[] candidates = {profile.gameAppRva, 0x7421248L, 0x6f38c90L, 0x7412228L, 0x71f9768L, 0x7415240L, 0x6f2cc90L, 0x7411ba8L, 0x7412ad8L};
         CaptureError first = null;
+        int tried = 0;
         for (int at = 0; at < candidates.length; at++) {
             long rva = candidates[at];
             if (at > 0 && rva == profile.gameAppRva) continue;
+            tried++;
             try {
                 return findStaticsAt(pid, base, rva);
             } catch (CaptureError error) {
                 if (first == null) first = error;
             }
         }
-        if (first != null) throw first;
+        // Issue #20: when every candidate fails, report how far the chain got.
+        // Structural codes get the "not adapted" wording; any other code keeps
+        // its own message so GAME_NOT_RUNNING & friends are not misreported.
+        if (first != null) {
+            String detail = first.getMessage() == null ? first.toString() : first.getMessage();
+            if (first.code.equals("GAME_VERSION_UNSUPPORTED") || first.code.equals("MEMORY_READ_FAILED")
+                    || first.code.equals("SHORT_MEMORY_READ") || first.code.equals("PROBE_FAILED")) {
+                throw new CaptureError(first.code, "当前游戏版本的结构尚未适配（已试 " + tried + " 个 GameApp RVA，首个错误 " + first.code + "：" + detail + "）。可在“存档 → 采集结构设置”中更新 GameApp RVA。");
+            }
+            throw new CaptureError(first.code, detail + "（已试 " + tried + " 个 GameApp RVA）");
+        }
         throw new CaptureError("GAME_VERSION_UNSUPPORTED", versionMessage());
     }
 
@@ -261,7 +273,9 @@ final class NativeCapture {
     }
 
     private static long readLong(byte[] buffer, int offset) {
-        return ByteBuffer.wrap(buffer, offset, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
+        // Android 15+/KernelSU game pointers can carry a top-byte tag (MTE/TBI);
+        // masking it keeps every 64-bit pointer read a usable address (issue #18).
+        return ByteBuffer.wrap(buffer, offset, 8).order(ByteOrder.LITTLE_ENDIAN).getLong() & 0x00FFFFFFFFFFFFFFL;
     }
 
     private static int readInt(byte[] buffer, int offset) {

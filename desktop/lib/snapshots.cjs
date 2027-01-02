@@ -8,7 +8,7 @@ const ROOT=path.resolve(__dirname,'..');
 const DEFAULT_DIRECTORY=path.join(ROOT,'data','worlds');
 const safeId=/^[0-9a-f]{24}$/;
 function layerFor(meta) {return meta.levelType===3?'home':meta.inDSTCave===true?'underground':meta.inDSTCave===false?'surface':'unknown';}
-function createSnapshotStore({directory=DEFAULT_DIRECTORY}={}) {
+function createSnapshotStore({directory=DEFAULT_DIRECTORY,capture:captureLive}={}) {
 const DIRECTORY=path.resolve(directory);
 let capturing=false;
 let cache={signature:null,summaries:[]};
@@ -176,15 +176,15 @@ function trashSnapshots(ids){
   finally{cache.signature=null;}
   return{count:moved.length,directory};
 }
-async function captureDevice(device) {
+async function captureDevice(device, options={}) {
   if(capturing)throw Object.assign(Error('正在采集，请等待当前读取完成'),{code:'CAPTURE_BUSY'});
   if(!device?.installed||!Number.isInteger(device.adbPort))throw Object.assign(Error('请选择已安装游戏的 MuMu 设备'),{code:'DEVICE_NOT_FOUND'});
   capturing=true;
   try {
     const adbPath=path.join(device.installPath,'nx_main','adb.exe');
     if(!fs.existsSync(adbPath))throw Error('设备缺少 ADB 工具');
-    const {capture}=require('./live-capture.cjs');
-    const result=await capture({adbPath,serial:'127.0.0.1:'+device.adbPort,output:'.runtime/live-capture'});
+    const capture=captureLive||require('./live-capture.cjs').capture;
+    const result=await capture({adbPath,serial:'127.0.0.1:'+device.adbPort,output:'.runtime/live-capture',...(options?.profile?{profile:options.profile}:{})});
     return saveCapture(device,result);
   } finally {capturing=false;}
 }
