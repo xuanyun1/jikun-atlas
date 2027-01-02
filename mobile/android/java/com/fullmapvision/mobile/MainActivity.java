@@ -26,11 +26,14 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -44,6 +47,7 @@ public final class MainActivity extends Activity {
     private LocalServer server;
     private ValueCallback<Uri[]> pendingFileCallback;
     private boolean pipAuto = false;
+    private volatile Thread rvaDetectThread;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -246,7 +250,7 @@ public final class MainActivity extends Activity {
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(padding, padding / 2, padding, 0);
         TextView note = new TextView(this);
-        note.setText("本应用只读访问游戏进程内存，不修改游戏文件、不注入、不调用 GM。仅当游戏版本或库结构变化时才需要修改下面的读取地址；默认值来自 2026-12-29 资源 0.0.1.483 热更后的 1.30.1.0 结构。");
+        note.setText("本应用只读访问游戏进程内存，不修改游戏文件、不注入、不调用 GM。仅当游戏版本或库结构变化时才需要修改下面的读取地址；默认值来自 2026-12-29 资源 0.0.1.483 热更后的 1.30.1.0 结构。点“探测 RVA”只读反查当前地址并回填输入框，点“保存”后才会写入本机采集配置。");
         note.setTextSize(13);
         layout.addView(note);
         TextView rvaLabel = new TextView(this);
@@ -276,12 +280,69 @@ public final class MainActivity extends Activity {
         libraryInput.setTypeface(Typeface.MONOSPACE);
         libraryInput.setText(profile.libraryName);
         layout.addView(libraryInput);
+        Button detectButton = new Button(this);
+        detectButton.setText("探测 RVA（只读反查当前结构地址）");
+        detectButton.setOnClickListener(view -> {
+            if (rvaDetectThread != null && rvaDetectThread.isAlive()) {
+                Toast.makeText(MainActivity.this, "上一次探测仍在进行，请稍候", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            detectButton.setEnabled(false);
+            detectButton.setText("探测中…约 30–120 秒，请勿退出或锁屏");
+            Thread worker = new Thread(() -> {
+                String foundApp = null, foundPrefab = null, failure = null;
+                boolean cancelled = false;
+                try {
+                    for (int pid : NativeCapture.findGamePids()) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            cancelled = true;
+                            break;
+                        }
+                        try {
+                            JSONObject result = new JSONObject(RvaDetector.detectResult(pid));
+                            if (result.optBoolean("ok")) {
+                                foundApp = result.optString("gameAppRva");
+                                foundPrefab = result.optString("worldPrefabManagerRva");
+                                failure = null;
+                                break;
+                            }
+                            failure = result.optString("error", "未找到 GameApp RVA");
+                        } catch (Exception inner) {
+                            failure = inner.getMessage() == null ? inner.toString() : inner.getMessage();
+                        }
+                    }
+                } catch (Exception outer) {
+                    failure = outer.getMessage() == null ? outer.toString() : outer.getMessage();
+                }
+                boolean stopped = cancelled || Thread.currentThread().isInterrupted();
+                String app = foundApp, prefab = foundPrefab, error = failure;
+                runOnUiThread(() -> {
+                    detectButton.setEnabled(true);
+                    detectButton.setText("探测 RVA（只读反查当前结构地址）");
+                    if (isFinishing() || isDestroyed() || stopped) return;
+                    if (app == null || app.isEmpty()) {
+                        Toast.makeText(MainActivity.this, "探测失败：" + error, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    rvaInput.setText(app);
+                    if (prefab != null && !prefab.isEmpty()) prefabInput.setText(prefab);
+                    Toast.makeText(MainActivity.this, "已回填探测结果：" + app + " / " + (prefab == null || prefab.isEmpty() ? "未找到 WorldPrefab RVA" : prefab) + "；核对后点“保存”才会写入配置", Toast.LENGTH_LONG).show();
+                });
+            }, "rva-detect");
+            worker.setDaemon(true);
+            rvaDetectThread = worker;
+            worker.start();
+        });
+        layout.addView(detectButton);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("采集结构设置")
                 .setView(layout)
                 .setPositiveButton("保存", null)
                 .setNegativeButton("取消", null)
                 .create();
+        dialog.setOnDismissListener(ignored -> {
+            if (rvaDetectThread != null && rvaDetectThread.isAlive()) rvaDetectThread.interrupt();
+        });
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String rva = rvaInput.getText().toString().trim();
             String prefabRva = prefabInput.getText().toString().trim();
@@ -369,6 +430,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (rvaDetectThread != null) rvaDetectThread.interrupt();
         if (server != null) server.stop();
         if (webView != null) {
             webView.removeJavascriptInterface("FullmapAndroid");

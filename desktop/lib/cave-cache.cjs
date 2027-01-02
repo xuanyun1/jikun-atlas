@@ -1,16 +1,17 @@
 'use strict';
 // Bounded inspection of the known LevelManager registry; never scans a heap.
+const {u64}=require('./live-memory.cjs');
 async function inspectCaveCache({reader,app,level}={}) {
   app=BigInt(app);level=BigInt(level);
   const classes=new Map(),diagnostics=[];
   const read=(a,n)=>reader.read(BigInt(a),n);
-  const ptr=async a=>(await read(a,8)).readBigUInt64LE();
+  const ptr=async a=>u64(await read(a,8));
   const cname=async klass=>{
     if(!klass)return{name:'',parent:0n};
     if(classes.has(klass.toString()))return classes.get(klass.toString());
-    const fields=await read(klass+16n,80),namePtr=fields.readBigUInt64LE(0),bytes=await read(namePtr,128),end=bytes.indexOf(0);
+    const fields=await read(klass+16n,80),namePtr=u64(fields,0),bytes=await read(namePtr,128),end=bytes.indexOf(0);
     if(end<1)throw Error('Invalid class name');
-    const result={name:bytes.subarray(0,end).toString(),parent:fields.readBigUInt64LE(72)};classes.set(klass.toString(),result);return result;
+    const result={name:bytes.subarray(0,end).toString(),parent:u64(fields,72)};classes.set(klass.toString(),result);return result;
   };
   const objclass=async object=>cname(await ptr(object));
   const active=await ptr(app+192n),activeKlass=await ptr(active);
@@ -25,13 +26,13 @@ async function inspectCaveCache({reader,app,level}={}) {
   if(registry){
     const type=(await objclass(registry)).name;output.registry.type=type;
     if(type==='List`1'){
-      const h=await read(registry,32),items=h.readBigUInt64LE(16),count=h.readInt32LE(24);if(count<0||count>64)throw Error('Level manager registry exceeds bounded count');
+      const h=await read(registry,32),items=u64(h,16),count=h.readInt32LE(24);if(count<0||count>64)throw Error('Level manager registry exceeds bounded count');
       output.registry.count=count;
-      const b=count?await read(items+32n,count*8):Buffer.alloc(0);for(let n=0;n<count;n++){const p=b.readBigUInt64LE(n*8);if(p)managers.push(p);}
+      const b=count?await read(items+32n,count*8):Buffer.alloc(0);for(let n=0;n<count;n++){const p=u64(b,n*8);if(p)managers.push(p);}
     }else if(type==='Dictionary`2'){
-      const h=await read(registry,48),entries=h.readBigUInt64LE(24),count=h.readInt32LE(32),free=h.readInt32LE(44);if(count<0||count>64||free<0||free>count)throw Error('Level manager registry exceeds bounded count');
+      const h=await read(registry,48),entries=u64(h,24),count=h.readInt32LE(32),free=h.readInt32LE(44);if(count<0||count>64||free<0||free>count)throw Error('Level manager registry exceeds bounded count');
       output.registry.count=count-free;
-      const b=count?await read(entries+32n,count*24):Buffer.alloc(0);for(let n=0;n<count;n++)if(b.readInt32LE(n*24)>=0){const p=b.readBigUInt64LE(n*24+16);if(p)managers.push(p);}
+      const b=count?await read(entries+32n,count*24):Buffer.alloc(0);for(let n=0;n<count;n++)if(b.readInt32LE(n*24)>=0){const p=u64(b,n*24+16);if(p)managers.push(p);}
     }else if(type==='Type[]'){
       const h=await read(registry,32),count=Number(h.readBigUInt64LE(24));if(count<0||count>128)throw Error('Level type registry exceeds bounded count');
       output.registry.count=count;output.registry.kind='type-registration-array';
@@ -45,16 +46,16 @@ async function inspectCaveCache({reader,app,level}={}) {
     try{
       const type=(await objclass(manager)).name;
       if(!/LevelManager$/.test(type)){diagnostics.push({code:'NOT_A_LEVEL_MANAGER',message:type});continue;}
-      const b=await read(manager+96n,40),world=b.readBigUInt64LE(8),item={type,isActive:manager===active,levelType:b.readInt32LE(32),hasWorldMap:!!world,terrain:null};
+      const b=await read(manager+96n,40),world=u64(b,8),item={type,isActive:manager===active,levelType:b.readInt32LE(32),hasWorldMap:!!world,terrain:null};
       output.managers.push(item);if(!world)continue;
       const wc=(await objclass(world)).name;item.worldClass=wc;
       const managerOffset=wc==='HomeWorldMap'?40n:['SandBoxWorldMap','DefaultWorldMap'].includes(wc)?16n:null;if(managerOffset===null){item.readableTerrain=false;continue;}
       const wm=await ptr(world+managerOffset),generator=wm?await ptr(wm+24n):0n;if(!generator)continue;
       if((await objclass(generator)).name!=='WorldMapGenerator')continue;
-      const gb=await read(generator+16n,24),width=gb.readInt32LE(),height=gb.readInt32LE(4),array=gb.readBigUInt64LE(16);if(!array||width<1||height<1||width>8192||height>8192)continue;
-      const ah=await read(array,32),arrayName=(await cname(ah.readBigUInt64LE())).name,count=Number(ah.readBigUInt64LE(24));
+      const gb=await read(generator+16n,24),width=gb.readInt32LE(),height=gb.readInt32LE(4),array=u64(gb,16);if(!array||width<1||height<1||width>8192||height>8192)continue;
+      const ah=await read(array,32),arrayName=(await cname(u64(ah))).name,count=Number(ah.readBigUInt64LE(24));
       if(arrayName!=='TileInfo[,]'||count!==width*height||count>4000000)continue;
-      const bounds=await read(ah.readBigUInt64LE(16),32);if(Number(bounds.readBigUInt64LE())!==width||Number(bounds.readBigUInt64LE(16))!==height)continue;
+      const bounds=await read(u64(ah,16),32);if(Number(bounds.readBigUInt64LE())!==width||Number(bounds.readBigUInt64LE(16))!==height)continue;
       item.terrain={width,height,count,elementClass:arrayName,validated:true,associatedWithCurrentArchive:manager===active};
     }catch(error){diagnostics.push({code:'LEVEL_REGISTRY_ENTRY_UNREADABLE',message:error.message});}
   }

@@ -32,7 +32,7 @@ function resolveProfile(config, name) {
     libraryName: source.libraryName || 'libil2cpp.so',
     gameAppRva: parseRva(source.gameAppRva, 'gameAppRva'),
     worldPrefabManagerRva: parseRva(source.worldPrefabManagerRva, 'worldPrefabManagerRva'),
-    expectedSegmentSize: Number.isFinite(Number(source.expectedSegmentSize)) && Number(source.expectedSegmentSize) > 0 ? Number(source.expectedSegmentSize) : 109932544,
+    expectedSegmentSize: Number.isFinite(Number(source.expectedSegmentSize)) && Number(source.expectedSegmentSize) > 0 ? Number(source.expectedSegmentSize) : 109989888,
     verified: source.verified === true,
     note: source.note || '',
   };

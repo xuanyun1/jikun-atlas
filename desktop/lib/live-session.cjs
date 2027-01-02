@@ -3,48 +3,83 @@
 const crypto=require('node:crypto');
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
-const {createReader}=require('./live-memory.cjs');
+const {createReader,u64}=require('./live-memory.cjs');
 const run=promisify(execFile);
 // The current build exposes two libil2cpp.so mappings; capture only the 109.9 MB
 // data segment. Keep this in sync with mobile/config.json's expectedSegmentSize.
 const expectedSegmentSize=109989888;
+const fallbackGameAppRvas=[0x7421248n,0x6f38c90n,0x7412228n,0x71f9768n,0x7415240n,0x6f2cc90n,0x7411ba8n,0x7412ad8n];
 const waiting=(message,code='WORLD_NOT_READY')=>Object.assign(Error(message),{code});
-async function createSession({adbPath,serial}) {
-  const invoke=async(args,maxBuffer=1024*1024)=>run(adbPath,['-s',serial,...args],{encoding:'buffer',windowsHide:true,timeout:10000,maxBuffer});
-  let pid;
-  try{pid=Number((await invoke(['shell','pidof','com.tencent.dontstarve'])).stdout.toString().trim().split(/\s+/)[0]);}catch(error){
-    if(/^127\.0\.0\.1:\d+$/.test(serial)&&/device.*(?:not found|offline)|no devices/i.test(error.stderr?.toString()||error.message))try{
-      await run(adbPath,['connect',serial],{encoding:'buffer',windowsHide:true,timeout:5000,maxBuffer:65536});
-      pid=Number((await invoke(['shell','pidof','com.tencent.dontstarve'])).stdout.toString().trim().split(/\s+/)[0]);
-    }catch{throw waiting('等待设备连接并启动游戏','GAME_NOT_RUNNING');}
-    else throw waiting('等待游戏启动','GAME_NOT_RUNNING');
-  }
-  if(!pid)throw waiting('等待游戏启动','GAME_NOT_RUNNING');
-  const reader=createReader({adbPath,serial,pid});
-  const mappings=await reader.maps();
-  const candidates=mappings.filter(m=>m.path.endsWith('/app_libs/libil2cpp.so')&&m.offset===0).sort((a,b)=>Math.abs(a.size-expectedSegmentSize)-Math.abs(b.size-expectedSegmentSize));
-  if(!candidates.length)throw waiting('等待游戏库加载');
-  const base=BigInt(candidates[0].startHex);
-  const ptr=async a=>(await reader.read(a,8)).readBigUInt64LE();
-  let statics=0n,lastError=null;
-  // 0x7421248 / 0x6f38c90 are GameApp object slots in the 2026-12-29 resource 0.0.1.483 layout.
-  // 0x7412228 / 0x71f9768 (0.0.1.472), 0x7415240 / 0x6f2cc90 (0.0.1.471) and 0x7411ba8 / 0x7412ad8 (older) remain as fallbacks.
-  for(const rva of [0x7421248n,0x6f38c90n,0x7412228n,0x71f9768n,0x7415240n,0x6f2cc90n,0x7411ba8n,0x7412ad8n]){
+// Capture profiles are optional: monitor and direct CLI callers keep the legacy
+// fallback list, while the desktop server resolves the saved profile per scan.
+function normalizeProfile(profile){
+  if(!profile)return null;
+  const rva=(value,label)=>{
+    if(value==null)return null;
     try{
-      const got=await ptr(base+rva);if(!got){lastError=waiting('等待游戏初始化');continue;}
-      const klass=await ptr(got);if(!klass){lastError=waiting('等待游戏初始化');continue;}
+      const result=typeof value==='bigint'?value:BigInt(value);
+      if(result<0n||result>0xffffffffffffffffn)throw Error('range');
+      return result;
+    }catch{throw Object.assign(Error('采集结构配置中的 '+label+' 无效'),{code:'CAPTURE_PROFILE_INVALID'});}
+  };
+  const libraryName=profile.libraryName||'libil2cpp.so';
+  if(typeof libraryName!=='string'||!/^[A-Za-z0-9_.-]{1,64}$/.test(libraryName))throw Object.assign(Error('采集结构配置中的 libraryName 无效'),{code:'CAPTURE_PROFILE_INVALID'});
+  return {libraryName,expectedSegmentSize:Number(profile.expectedSegmentSize)>0?Number(profile.expectedSegmentSize):expectedSegmentSize,gameAppRva:rva(profile.gameAppRva,'gameAppRva'),worldPrefabManagerRva:rva(profile.worldPrefabManagerRva,'worldPrefabManagerRva')};
+}
+async function createSession({adbPath,serial,profile,reader:providedReader,pid:providedPid}) {
+  const captureProfile=normalizeProfile(profile);
+  let pid=providedPid,reader=providedReader;
+  if(!reader){
+    const invoke=async(args,maxBuffer=1024*1024)=>run(adbPath,['-s',serial,...args],{encoding:'buffer',windowsHide:true,timeout:10000,maxBuffer});
+    try{pid=Number((await invoke(['shell','pidof','com.tencent.dontstarve'])).stdout.toString().trim().split(/\s+/)[0]);}catch(error){
+      if(/^127\.0\.0\.1:\d+$/.test(serial)&&/device.*(?:not found|offline)|no devices/i.test(error.stderr?.toString()||error.message))try{
+        await run(adbPath,['connect',serial],{encoding:'buffer',windowsHide:true,timeout:5000,maxBuffer:65536});
+        pid=Number((await invoke(['shell','pidof','com.tencent.dontstarve'])).stdout.toString().trim().split(/\s+/)[0]);
+      }catch{throw waiting('等待设备连接并启动游戏','GAME_NOT_RUNNING');}
+      else throw waiting('等待游戏启动','GAME_NOT_RUNNING');
+    }
+    if(!pid)throw waiting('等待游戏启动','GAME_NOT_RUNNING');
+    reader=createReader({adbPath,serial,pid});
+  } else if(pid==null) pid=reader.pid;
+  if(!pid)throw waiting('等待游戏启动','GAME_NOT_RUNNING');
+  const mappings=await reader.maps();
+  const libraryName=captureProfile?.libraryName||'libil2cpp.so',segmentSize=captureProfile?.expectedSegmentSize||expectedSegmentSize;
+  const candidates=mappings.filter(m=>m.path.endsWith('/'+libraryName)&&m.offset===0).sort((a,b)=>Math.abs(a.size-segmentSize)-Math.abs(b.size-segmentSize));
+  if(!candidates.length)throw waiting(captureProfile?`等待游戏库加载（未找到 ${libraryName} 映射）`:'等待游戏库加载');
+  const base=BigInt(candidates[0].startHex);
+  const ptr=async a=>u64(await reader.read(a,8));
+  const rvas=captureProfile?.gameAppRva==null?fallbackGameAppRvas:[...new Set([captureProfile.gameAppRva,...fallbackGameAppRvas])];
+  let statics=0n,firstError=null,tried=0;
+  // A configured profile RVA is tried first; 0x7421248 / 0x6f38c90 are GameApp object slots in the
+  // 2026-12-29 resource 0.0.1.483 layout. 0x7412228 / 0x71f9768 (0.0.1.472), 0x7415240 / 0x6f2cc90
+  // (0.0.1.471) and 0x7411ba8 / 0x7412ad8 (older) remain as fallbacks.
+  for(const rva of rvas){
+    tried++;
+    try{
+      const got=await ptr(base+rva);if(!got)throw waiting('等待游戏初始化');
+      const klass=await ptr(got);if(!klass)throw waiting('等待游戏初始化');
       const [namePointer,staticPointer]=await reader.readMany([{address:klass+16n,length:8},{address:klass+184n,length:8}]);
-      const nameBytes=await reader.read(namePointer.readBigUInt64LE(),64),name=nameBytes.subarray(0,nameBytes.indexOf(0)).toString();
-      if(name!=='GameApp'){lastError=waiting('当前游戏版本的结构尚未适配','GAME_VERSION_UNSUPPORTED');continue;}
-      const found=staticPointer.readBigUInt64LE();if(!found){lastError=waiting('等待游戏初始化');continue;}
+      const nameBytes=await reader.read(u64(namePointer),64),name=nameBytes.subarray(0,nameBytes.indexOf(0)).toString();
+      if(name!=='GameApp')throw waiting('当前游戏版本的结构尚未适配','GAME_VERSION_UNSUPPORTED');
+      const found=u64(staticPointer);if(!found)throw waiting('等待游戏初始化');
       statics=found;break;
-    }catch(error){lastError=error;}
+    }catch(error){if(!firstError)firstError=error;}
   }
-  if(!statics)throw lastError||waiting('等待游戏初始化');
+  if(!statics){
+    if(!firstError)throw waiting('等待游戏初始化');
+    const firstCode=firstError.code||'UNKNOWN',suffix=`（已试 ${tried} 个 GameApp RVA，首个错误 ${firstCode}）`;
+    if(['GAME_VERSION_UNSUPPORTED','MEMORY_READ_FAILED','SHORT_MEMORY_READ','PROBE_FAILED'].includes(firstCode))throw waiting(`当前游戏版本的结构尚未适配${suffix}。可在“存档信息、地图显示与说明 → 采集结构设置”中更新 GameApp RVA。`,firstCode);
+    throw Object.assign(Error(firstError.message+suffix),firstError.code?{code:firstError.code}:{});
+  }
   const script=`set -e
 trap 'printf "\\nPROBE_EXIT=%s\\n" "$?"' EXIT
 [ "$(tr '\\000' '\\n' < /proc/${pid}/cmdline | head -n 1)" = com.tencent.dontstarve ] || exit 43
-p() { od -An -t u8 -N8 -j "$1" /proc/${pid}/mem | tr -d ' \\n'; }
+# Masked pointer read: od -t x8 relays the 16 hex digits, cut -c3- drops the
+# top byte (MTE/TBI tag) as a string operation, and /system/bin/printf (toybox,
+# 64-bit) converts hex to decimal. The shell's own arithmetic and builtin printf
+# are 32-bit on some images (measured on MuMu Android 12 x86_64), so no
+# arithmetic may touch pointer values here.
+p() { h=$(od -An -t x8 -N8 -j "$1" /proc/${pid}/mem | tr -d ' \\n' | cut -c3-); /system/bin/printf '%d' "0x$h"; }
 i() { od -An -t u4 -N4 -j "$1" /proc/${pid}/mem | tr -d ' \\n'; }
 a() { expr "$1" + "$2"; }
 need() { case "$1" in ''|0|*[!0-9]*) exit 42;; esac; }
@@ -94,7 +129,7 @@ printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$heigh
   async function terrain(initial) {
     const p=initial||await probe();
     const [header,bounds,roomHead,complexHead]=await reader.readMany([{address:p.info,length:32},{address:p.bounds,length:32},{address:p.room,length:p.room?24:0},{address:p.complex,length:p.complex?24:0}]);
-    const klass=header.readBigUInt64LE(),namePtr=(await reader.read(klass+16n,8)).readBigUInt64LE();
+    const klass=u64(header),namePtr=u64(await reader.read(klass+16n,8));
     const typeBytes=await reader.read(namePtr,64),arrayName=typeBytes.subarray(0,typeBytes.indexOf(0)).toString();
     if(arrayName!=='TileInfo[,]')throw waiting('地图数组类型不匹配','GAME_VERSION_UNSUPPORTED');
     const lengths=[roomHead,complexHead].map(b=>b.length?b.readInt32LE(16):0);
@@ -102,6 +137,7 @@ printf '%s ' "$app" "$data" "$level" "$info" "$bounds" "$count" "$width" "$heigh
     const [data,roomBytes,complexBytes]=await reader.readMany([{address:p.info+32n,length:p.count*32},{address:p.room+20n,length:lengths[0]*2},{address:p.complex+20n,length:lengths[1]*2}]);
     const after=await probe();if(after.worldKey!==p.worldKey)throw waiting('世界切换中，等待新图');
     const metadata={capturedAt:new Date().toISOString(),pid,serial,base:'0x'+base.toString(16),width:p.width,height:p.height,count:p.count,stride:32,roomId:roomBytes.toString('utf16le'),complexMapId:complexBytes.toString('utf16le'),worldMapId:p.worldMapId,levelType:p.levelType,inDSTCave:p.inDSTCave,personalSandboxId:p.personalSandboxId,curPlayModel:p.curPlayModel,difficulty:p.difficulty,archiveKey:p.archiveKey,source:'read-only-game-memory',consistentMapPointer:true,dataSha256:crypto.createHash('sha256').update(data).digest('hex')};
+    if(captureProfile?.worldPrefabManagerRva!=null)metadata.worldPrefabManagerRva=captureProfile.worldPrefabManagerRva;
     return {metadata,header,bounds,data,probe:p};
   }
   return {pid,serial,reader,base,probe,terrain};

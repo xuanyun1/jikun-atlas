@@ -1,6 +1,6 @@
 {
   "name": "fullmapvision",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "description": "荒野图志：饥困荒野本地存档地图查看器（桌面端、Android、PWA）",
   "scripts": {

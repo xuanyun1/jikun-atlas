@@ -1,5 +1,6 @@
 'use strict';
 // Follows known minimap object fields only. Never writes process memory or scans a heap.
+const {u64}=require('./live-memory.cjs');
 const MAX_ICONS=10000;
 const PAGE=4096n;
 const LABELS={multiplayer_portal:'绚丽之门'};
@@ -15,7 +16,7 @@ async function captureLandmarks({reader,app,metadata={}}={}) {
     return Buffer.concat(parts);
   };
   const ptr=async(address,label,nullable=false)=>{
-    const value=(await read(address,8)).readBigUInt64LE(0);
+    const value=u64(await read(address,8),0);
     if(!value&&!nullable)throw Error(label+' is null');
     if(label)trace.push({label,address:'0x'+BigInt(address).toString(16),value:'0x'+value.toString(16)});
     return value;
@@ -57,7 +58,7 @@ async function captureLandmarks({reader,app,metadata={}}={}) {
     if(!address){containerStats.push({name:container.name,count:0,available:false});continue;}
     try{
       const dictName=await className(address);if(dictName!=='Dictionary`2')throw Error('Unexpected icon dictionary: '+dictName);
-      const head=await read(address,48),entries=head.readBigUInt64LE(24),count=head.readInt32LE(32),free=head.readInt32LE(44);
+      const head=await read(address,48),entries=u64(head,24),count=head.readInt32LE(32),free=head.readInt32LE(44);
       if(count<0||count>MAX_ICONS||free<0||free>count)throw Error('Icon dictionary exceeds bounded count');
       if(!count){containerStats.push({name:container.name,count:0,free,available:true});continue;}
       if(!entries)throw Error('Missing icon dictionary entries');
@@ -66,7 +67,7 @@ async function captureLandmarks({reader,app,metadata={}}={}) {
       const body=await read(entries+32n,count*24);let used=0;
       for(let i=0;i<count;i++){
         const p=i*24;if(body.readInt32LE(p)<0)continue;
-        const icon=body.readBigUInt64LE(p+(container.keyKind==='icon'?8:16));if(!icon)continue;
+        const icon=u64(body,p+(container.keyKind==='icon'?8:16));if(!icon)continue;
         const key=icon.toString();if(!pointers.has(key))pointers.set(key,{pointer:icon,sources:[]});
         const sources=pointers.get(key).sources;if(!sources.includes(container.name))sources.push(container.name);used++;
       }
@@ -82,13 +83,13 @@ async function captureLandmarks({reader,app,metadata={}}={}) {
       // SetIconPos passes this field to WorldPos2MiniInt100, which rescales by 0.01.
       const b=await read(item.pointer,88),rawX=b.readInt32LE(20),rawZ=b.readInt32LE(24),x=rawX/100,z=rawZ/100;
       if(Math.max(Math.abs(x),Math.abs(z))>10000000){skipped.invalidPosition++;continue;}
-      const iconName=await string(b.readBigUInt64LE(32)),guid=await string(b.readBigUInt64LE(56));
+      const iconName=await string(u64(b,32)),guid=await string(u64(b,56));
       const type=b.readInt32LE(40),id=b.readInt32LE(44);
       const name=LABELS[iconName]||iconName||'地图图标 '+type;
       entities.push({id:guid||'minimap-'+id+'-'+entities.length,name,label:name,type:'minimap-'+type,prefab:iconName,iconName,guid,x,z,priority:b.readInt32LE(48),source:'loaded-minimap-cache',sourceContainers:item.sources,positionConfidence:'native-world100-conversion-validated'});
     }catch{skipped.unreadable++;}
   }
-  const current=(await reader.read(levelManager+104n,8)).readBigUInt64LE(0);
+  const current=u64(await reader.read(levelManager+104n,8),0);
   if(current!==world)throw Object.assign(Error('World changed while reading minimap icons'),{code:'LANDMARK_WORLD_CHANGED'});
   return {entities,coordinateSystem,rendering,scope:'loaded-minimap-cache',coverage:'Client-side minimap entries currently retained; not proof of all resources in the entire world.',capturedAt:new Date().toISOString(),worldClass,minimapClass,containerStats,skipped,diagnostics,trace,source:{type:'read-only-game-memory',worldId:metadata.roomId||metadata.worldId||null}};
 }

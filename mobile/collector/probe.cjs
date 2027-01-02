@@ -11,13 +11,17 @@ function toBigInt(value, label) {
   try { return BigInt(value); } catch { throw waiting(`${label} 地址无效`, 'GAME_VERSION_UNSUPPORTED'); }
 }
 
-function findLibraryBase(maps, libraryName = 'libil2cpp.so', expectedSegmentSize = 109932544) {
+// Android 15+/KernelSU pointers can carry a top-byte tag (MTE/TBI); mask every
+// pointer dereference so tagged words stay usable addresses (issue #18).
+const PTR_MASK = 0x00FFFFFFFFFFFFFFn;
+
+function findLibraryBase(maps, libraryName = 'libil2cpp.so', expectedSegmentSize = 109989888) {
   const suffix = '/' + libraryName;
   const candidates = (maps || []).filter(mapping => (mapping.path === libraryName || String(mapping.path || '').endsWith(suffix)) && Number(mapping.size) > 0);
   if (!candidates.length) return null;
   const offsetZero = candidates.filter(mapping => Number(mapping.offset) === 0);
   const pool = offsetZero.length ? offsetZero : candidates;
-  const target = Number(expectedSegmentSize) || 109932544;
+  const target = Number(expectedSegmentSize) || 109989888;
   pool.sort((a, b) => Math.abs(Number(a.size) - target) - Math.abs(Number(b.size) - target) || String(a.path || '').localeCompare(String(b.path || '')));
   return toBigInt(pool[0].startHex, 'libil2cpp');
 }
@@ -29,11 +33,11 @@ function createMobileSession({ reader, profile, serial = 'mobile-local', pid } =
   async function read(address, length) { return reader.read(address, length); }
   async function readMany(ranges) { return reader.readMany(ranges); }
   async function ptr(address, label = 'pointer') {
-    const value = (await read(address, 8)).readBigUInt64LE();
+    const value = (await read(address, 8)).readBigUInt64LE() & PTR_MASK;
     if (!value) throw waiting(`${label} 尚未就绪`);
     return value;
   }
-  async function optionalPtr(address) { return (await read(address, 8)).readBigUInt64LE(); }
+  async function optionalPtr(address) { return (await read(address, 8)).readBigUInt64LE() & PTR_MASK; }
   async function cstring(address, label = 'string') {
     if (!address) throw waiting(`${label} 地址为空`);
     const bytes = await read(address, 128);
@@ -46,7 +50,7 @@ function createMobileSession({ reader, profile, serial = 'mobile-local', pid } =
 
   async function findStatics(base) {
     const rvas = [profile.gameAppRva];
-    for (const known of [0x7421248n, 0x7412228n, 0x71f9768n, 0x7415240n, 0x6f2cc90n, 0x7411ba8n, 0x7412ad8n]) if (!rvas.includes(known)) rvas.push(known);
+    for (const known of [0x7421248n, 0x6f38c90n, 0x7412228n, 0x71f9768n, 0x7415240n, 0x6f2cc90n, 0x7411ba8n, 0x7412ad8n]) if (!rvas.includes(known)) rvas.push(known);
     let firstError = null;
     for (const rva of rvas) {
       try {
@@ -119,8 +123,8 @@ function createMobileSession({ reader, profile, serial = 'mobile-local', pid } =
       { address: p.room, length: p.room ? 24 : 0 },
       { address: p.complex, length: p.complex ? 24 : 0 },
     ]);
-    const klass = header.readBigUInt64LE(0);
-    const namePointer = (await read(klass + 16n, 8)).readBigUInt64LE();
+    const klass = header.readBigUInt64LE(0) & PTR_MASK;
+    const namePointer = (await read(klass + 16n, 8)).readBigUInt64LE() & PTR_MASK;
     if (!namePointer) throw waiting('地图数组类型不匹配', 'GAME_VERSION_UNSUPPORTED');
     const typeBytes = await read(namePointer, 64);
     const arrayName = typeBytes.subarray(0, typeBytes.indexOf(0)).toString('utf8');
